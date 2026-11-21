@@ -253,3 +253,13 @@ window.App = (() => {
     qsa: (sel, root = document) => Array.from(root.querySelectorAll(sel))
   };
 })();
+
+/* ---------- 动态玻璃背景：加载 WebGL 背景模块，失败时保留静态背景图 ---------- */
+(function () {
+  const here = document.currentScript || document.querySelector('script[src$="app.js"]');
+  if (!here || !here.src) return;
+  const el = document.createElement('script');
+  el.type = 'module';
+  el.src = new URL('glass-bg.js', here.src).href;
+  document.head.appendChild(el);
+})();

@@ -34,6 +34,20 @@
   --font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", Georgia, serif;
   --font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+
+  /* ---------- Glass surfaces ----------
+     半透明填充 + 背景模糊。数值按「纸感底色」调过，
+     保证正文、次要文字在玻璃上仍有足够对比度。 */
+  --glass-blur: 18px;
+  --glass-sat: 148%;
+  --glass-bg: rgba(255, 255, 255, .72);
+  --glass-bg-strong: rgba(255, 255, 255, .86);
+  --glass-bg-soft: rgba(251, 250, 246, .58);
+  --glass-border: rgba(255, 255, 255, .72);
+  --glass-edge: rgba(255, 255, 255, .9);
+  --glass-ring: rgba(228, 223, 212, .6);
+  --glass-shadow: 0 10px 30px rgba(28, 27, 24, .07), 0 2px 8px rgba(28, 27, 24, .04);
+  --glass-shadow-lg: 0 32px 72px rgba(28, 27, 24, .18), 0 10px 26px rgba(28, 27, 24, .09);
 }
 
 * { box-sizing: border-box; }
@@ -44,10 +58,17 @@ body {
   line-height: 1.6;
   color: var(--ink);
   background-color: var(--paper);
+  /* 底图取自 glass-garden 的实际渲染（夹丝网格 + 左上柔光箱 + 暗角，
+     来源：localhost:5174 / github.com/Johnlzx/glass-garden）。
+     上面叠一层纸色遮罩压住明暗跨度，保证深色正文可读。 */
   background-image:
-    radial-gradient(900px 520px at 82% -8%, rgba(217, 119, 6, .07), transparent 62%),
-    radial-gradient(760px 520px at 6% 2%, rgba(46, 107, 87, .08), transparent 60%),
-    repeating-linear-gradient(135deg, rgba(28, 27, 24, .018) 0 1px, transparent 1px 7px);
+    repeating-linear-gradient(135deg, rgba(28, 27, 24, .014) 0 1px, transparent 1px 7px),
+    linear-gradient(100deg, rgba(246, 244, 239, .42) 0%, rgba(246, 244, 239, .46) 44%, rgba(246, 244, 239, .6) 100%),
+    url("assets/glass-garden-bg.jpg");
+  background-size: auto, auto, cover;
+  background-position: center, center, center;
+  background-attachment: fixed, fixed, fixed;
+  background-repeat: no-repeat, no-repeat, no-repeat;
   -webkit-font-smoothing: antialiased;
 }
 h1, h2, h3, h4, p { margin: 0; }
@@ -68,20 +89,27 @@ button { font-family: inherit; }
   display: flex;
   flex-direction: column;
   padding: 26px 18px 18px;
-  background: linear-gradient(180deg, #173D31 0%, #123A2E 58%, #0F3228 100%);
+  background: linear-gradient(180deg, rgba(23, 61, 49, .88) 0%, rgba(18, 58, 46, .92) 58%, rgba(15, 50, 40, .95) 100%);
   color: #EDF3EE;
   z-index: 60;
-  border-right: 1px solid rgba(255, 255, 255, .05);
+  border-right: 1px solid rgba(255, 255, 255, .09);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, .05);
+  -webkit-backdrop-filter: blur(20px) saturate(120%);
+  backdrop-filter: blur(20px) saturate(120%);
 }
 .app-nav::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .028) 0 1px, transparent 1px 9px);
+  background-image:
+    radial-gradient(300px 220px at 6% 0%, rgba(255, 255, 255, .1), transparent 70%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, .028) 0 1px, transparent 1px 9px);
   opacity: .8;
 }
-.app-nav--admin { background: linear-gradient(180deg, #152E26 0%, #10241E 60%, #0C1D18 100%); }
+.app-nav--admin {
+  background: linear-gradient(180deg, rgba(21, 46, 38, .87) 0%, rgba(16, 36, 30, .92) 60%, rgba(12, 29, 24, .95) 100%);
+}
 .brand { display: flex; align-items: center; gap: 11px; padding: 0 8px 24px; position: relative; z-index: 1; }
 .brand-mark {
   width: 38px; height: 38px; border-radius: 10px;
@@ -104,10 +132,10 @@ button { font-family: inherit; }
 }
 .nav-item:hover { background: rgba(255, 255, 255, .07); color: #fff; }
 .nav-item.active {
-  background: rgba(244, 231, 206, .14);
+  background: linear-gradient(180deg, rgba(244, 231, 206, .18), rgba(244, 231, 206, .09));
   color: #FBF8F1;
   border-color: rgba(244, 231, 206, .22);
-  box-shadow: inset 3px 0 0 #E0BE84;
+  box-shadow: inset 3px 0 0 #E0BE84, inset 0 1px 0 rgba(255, 255, 255, .14);
 }
 .nav-item.active .nav-ic { color: #E9C68C; }
 .nav-ic { color: rgba(237, 243, 238, .55); display: inline-flex; }
@@ -121,8 +149,11 @@ button { font-family: inherit; }
 .user-card {
   display: flex; align-items: center; gap: 10px;
   padding: 10px; border-radius: 11px;
-  background: rgba(255, 255, 255, .06);
-  border: 1px solid rgba(255, 255, 255, .08);
+  background: rgba(255, 255, 255, .09);
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1);
+  -webkit-backdrop-filter: blur(10px) saturate(120%);
+  backdrop-filter: blur(10px) saturate(120%);
 }
 .avatar {
   width: 34px; height: 34px; border-radius: 50%; flex: 0 0 auto;
@@ -174,11 +205,13 @@ button { font-family: inherit; }
 
 /* ---------- Cards ---------- */
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--glass-shadow), 0 0 0 1px var(--glass-ring), inset 0 1px 0 var(--glass-edge);
   overflow: hidden;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
 }
 .card-head {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;
@@ -187,18 +220,24 @@ button { font-family: inherit; }
 .card-title { font-family: var(--font-display); font-size: 17px; font-weight: 700; letter-spacing: .01em; }
 .card-sub { margin-top: 4px; font-size: 12px; color: var(--ink-sub); }
 .card-body { padding: 18px 22px 22px; }
-.card-foot { padding: 14px 22px; border-top: 1px solid var(--border); background: var(--surface-2); }
-.card--quiet { background: var(--surface-2); box-shadow: none; }
+.card-foot { padding: 14px 22px; border-top: 1px solid rgba(228, 223, 212, .7); background: var(--glass-bg-soft); }
+.card--quiet {
+  background: var(--glass-bg-soft);
+  border-color: rgba(255, 255, 255, .55);
+  box-shadow: inset 0 1px 0 var(--glass-edge);
+}
 
 /* ---------- Stat cards ---------- */
 .stat-card {
   position: relative;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   padding: 20px 22px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--glass-shadow), 0 0 0 1px var(--glass-ring), inset 0 1px 0 var(--glass-edge);
   overflow: hidden;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
 }
 .stat-card::before {
   content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
@@ -273,14 +312,19 @@ button { font-family: inherit; }
 .search-box .input { padding-left: 34px; background: var(--surface); }
 .search-box [data-icon] { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--ink-faint); }
 .search-box [data-icon] svg { width: 15px; height: 15px; }
-.segmented { display: inline-flex; padding: 3px; gap: 2px; background: #EEEBE3; border-radius: 9px; border: 1px solid var(--border); }
+.segmented {
+  display: inline-flex; padding: 3px; gap: 2px;
+  background: rgba(238, 235, 227, .7); border-radius: 9px; border: 1px solid var(--border);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
 .segmented button {
   border: none; background: transparent; cursor: pointer;
   padding: 6px 13px; border-radius: 7px; font-size: 12px; color: var(--ink-sub); font-weight: 500;
   transition: background .15s ease, color .15s ease, box-shadow .15s ease;
 }
 .segmented button:hover { color: var(--ink); }
-.segmented button.active { background: var(--surface); color: var(--pine-700); font-weight: 600; box-shadow: var(--shadow-sm); }
+.segmented button.active { background: rgba(255, 255, 255, .86); color: var(--pine-700); font-weight: 600; box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, .9); }
 
 /* ---------- Tags / chips ---------- */
 .tag {
@@ -312,11 +356,11 @@ button { font-family: inherit; }
   text-align: left; padding: 10px 14px;
   font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase;
   color: var(--ink-faint); font-weight: 600; white-space: nowrap;
-  background: var(--surface-2); border-bottom: 1px solid var(--border);
+  background: rgba(251, 250, 246, .66); border-bottom: 1px solid var(--border);
 }
 .tbl td { padding: 13px 14px; border-bottom: 1px solid #EFEBE2; vertical-align: middle; }
 .tbl tbody tr { transition: background .12s ease; }
-.tbl tbody tr:hover { background: #FCFBF7; }
+.tbl tbody tr:hover { background: rgba(252, 251, 247, .72); }
 .tbl tbody tr:last-child td { border-bottom: none; }
 .tbl .cell-main { font-weight: 600; color: var(--ink); }
 .tbl .cell-sub { font-size: 11.5px; color: var(--ink-faint); margin-top: 2px; }
@@ -377,7 +421,7 @@ button { font-family: inherit; }
 .banner {
   display: flex; gap: 11px; align-items: flex-start;
   padding: 13px 15px; border-radius: var(--radius-md); font-size: 12.5px; line-height: 1.55;
-  border: 1px solid var(--border); background: var(--surface-2); color: var(--ink-sub);
+  border: 1px solid var(--border); background: rgba(251, 250, 246, .66); color: var(--ink-sub);
 }
 .banner [data-icon] { flex: 0 0 auto; margin-top: 1px; }
 .banner [data-icon] svg { width: 16px; height: 16px; }
@@ -389,16 +433,21 @@ button { font-family: inherit; }
 /* ---------- Modal ---------- */
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 100;
-  background: rgba(24, 30, 26, .42);
-  backdrop-filter: blur(2px);
+  background: rgba(20, 26, 23, .4);
+  -webkit-backdrop-filter: blur(7px) saturate(118%);
+  backdrop-filter: blur(7px) saturate(118%);
   display: flex; align-items: center; justify-content: center;
   padding: 24px;
   animation: fadeIn .16s ease both;
 }
 .modal {
   width: min(520px, 100%); max-height: 86vh; overflow: auto;
-  background: var(--surface); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg); border: 1px solid rgba(255, 255, 255, .6);
+  background: var(--glass-bg-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--glass-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, .95);
+  border: 1px solid rgba(255, 255, 255, .8);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  backdrop-filter: blur(26px) saturate(150%);
   animation: popIn .2s cubic-bezier(.2, .8, .3, 1) both;
 }
 .modal--wide { width: min(760px, 100%); }
@@ -411,7 +460,7 @@ button { font-family: inherit; }
   width: 30px; height: 30px; border-radius: 8px; border: 1px solid transparent;
   background: transparent; color: var(--ink-faint); cursor: pointer; display: grid; place-items: center;
 }
-.modal-close:hover { background: var(--surface-2); color: var(--ink); }
+.modal-close:hover { background: rgba(251, 250, 246, .72); color: var(--ink); }
 .modal-close [data-icon] svg { width: 16px; height: 16px; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes popIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
@@ -421,8 +470,12 @@ button { font-family: inherit; }
 .toast {
   display: flex; align-items: center; gap: 9px;
   min-width: 240px; max-width: 380px; padding: 11px 14px;
-  background: #1F2B25; color: #F4F1E8; border-radius: 10px;
-  box-shadow: var(--shadow-md); font-size: 12.5px;
+  background: rgba(31, 43, 37, .86); color: #F4F1E8; border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, .1);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  backdrop-filter: blur(14px) saturate(130%);
+  font-size: 12.5px;
   animation: toastIn .22s ease both;
 }
 .toast [data-icon] svg { width: 15px; height: 15px; }
@@ -469,7 +522,7 @@ button { font-family: inherit; }
 .diff-add { background: #EEF8F1; }
 .diff-del { background: #FDF1F0; }
 .diff-same { color: var(--ink-sub); }
-.diff-head { padding: 9px 14px; background: var(--surface-2); font-size: 11px; letter-spacing: .08em; color: var(--ink-faint); text-transform: uppercase; border-bottom: 1px solid var(--border); }
+.diff-head { padding: 9px 14px; background: rgba(251, 250, 246, .66); font-size: 11px; letter-spacing: .08em; color: var(--ink-faint); text-transform: uppercase; border-bottom: 1px solid var(--border); }
 
 /* ---------- Bars chart ---------- */
 .barchart { display: flex; align-items: flex-end; gap: 14px; height: 150px; padding-top: 10px; }
@@ -492,9 +545,9 @@ button { font-family: inherit; }
   position: relative; overflow: hidden; padding: 56px 58px;
   display: flex; flex-direction: column; justify-content: space-between;
   background:
-    radial-gradient(700px 420px at 18% 8%, rgba(226, 190, 132, .18), transparent 62%),
-    radial-gradient(560px 380px at 88% 92%, rgba(46, 107, 87, .45), transparent 66%),
-    linear-gradient(155deg, #173D31 0%, #123A2E 52%, #0D2B22 100%);
+    radial-gradient(700px 420px at 18% 8%, rgba(226, 190, 132, .16), transparent 62%),
+    linear-gradient(155deg, rgba(23, 61, 49, .84) 0%, rgba(18, 58, 46, .89) 52%, rgba(13, 43, 34, .94) 100%),
+    url("assets/glass-garden-bg.jpg") center / cover no-repeat;
   color: #F2EFE5;
 }
 .auth-hero::after {
@@ -514,7 +567,14 @@ button { font-family: inherit; }
 .auth-feature .fi { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .1); flex: 0 0 auto; color: #E8C98F; }
 .auth-feature strong { display: block; font-size: 13px; color: #F6F2E8; margin-bottom: 2px; }
 .auth-hero-foot { font-size: 11px; color: rgba(242, 239, 229, .4); display: flex; gap: 14px; align-items: center; }
-.auth-panel { display: flex; align-items: center; justify-content: center; padding: 44px 40px; }
+.auth-panel {
+  position: relative;
+  display: flex; align-items: center; justify-content: center; padding: 44px 40px;
+  background: rgba(255, 255, 255, .42);
+  border-left: 1px solid rgba(255, 255, 255, .55);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  backdrop-filter: blur(22px) saturate(135%);
+}
 .auth-card { width: min(430px, 100%); }
 .auth-card h2 { font-family: var(--font-display); font-size: 26px; font-weight: 700; }
 .auth-card .sub { font-size: 12.5px; color: var(--ink-sub); margin: 6px 0 22px; }
@@ -524,10 +584,28 @@ button { font-family: inherit; }
 .auth-tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--pine-700); border-radius: 2px; }
 .auth-form { display: flex; flex-direction: column; gap: 15px; }
 .auth-form .field-label { font-size: 12px; }
-.auth-demo { margin-top: 18px; padding: 13px 15px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px dashed var(--border-strong); font-size: 11.5px; color: var(--ink-sub); }
+.auth-demo {
+  margin-top: 18px; padding: 13px 15px; border-radius: var(--radius-md);
+  background: rgba(251, 250, 246, .6); border: 1px dashed rgba(211, 204, 189, .9);
+  font-size: 11.5px; color: var(--ink-sub);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
 .auth-demo strong { color: var(--ink); }
 .auth-demo .row { margin-top: 8px; gap: 8px; flex-wrap: wrap; }
 .auth-reset { margin-top: 14px; text-align: center; }
+
+/* ---------- Glass fallback ---------- */
+/* 不支持背景模糊时退化为高不透明度，优先保证文字可读 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card, .stat-card { background: #FDFCF8; }
+  .card--quiet { background: var(--surface-2); }
+  .modal { background: #FFFEFB; }
+  .auth-panel { background: rgba(255, 255, 255, .78); }
+  .toast { background: #1F2B25; }
+  .app-nav { background: linear-gradient(180deg, #173D31 0%, #123A2E 58%, #0F3228 100%); }
+  .app-nav--admin { background: linear-gradient(180deg, #152E26 0%, #10241E 60%, #0C1D18 100%); }
+}
 
 /* ---------- Utilities ---------- */
 .muted { color: var(--ink-sub); }
@@ -556,6 +634,8 @@ button { font-family: inherit; }
     position: static; width: 100%; inset: auto;
     flex-direction: row; align-items: center; gap: 12px;
     padding: 12px 16px; overflow-x: auto;
+    border-right: none; border-bottom: 1px solid rgba(255, 255, 255, .1);
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .05);
   }
   .app-nav::after { display: none; }
   .brand { padding: 0; flex: 0 0 auto; }
@@ -573,7 +653,7 @@ button { font-family: inherit; }
   .auth-hero h1 { font-size: 32px; margin-top: 26px; }
   .auth-features { display: none; }
   .auth-hero-foot { margin-top: 26px; }
-  .auth-panel { padding: 30px 22px 44px; }
+  .auth-panel { padding: 30px 22px 44px; border-left: none; border-top: 1px solid rgba(255, 255, 255, .55); }
 }
 @media (max-width: 720px) {
   .content-wrap { padding: 24px 16px 40px; }
