@@ -77,12 +77,12 @@ class UserApiConfigServiceTest {
     private static UserApiConfigDao.Row row(long id, long userId, String name) {
         return new UserApiConfigDao.Row(id, userId, name, "GET", "https://api.example.com/v1",
                 "[]", "[]", "none", "", "默认分组", "", 15000, 0, true,
-                "2026-11-15 10:00", "2026-11-15 10:00");
+                "2026-11-15 10:00", "2026-11-15 10:00", null);
     }
 
     private void stubInsert(long newId) {
         when(dao.insert(eq(1L), anyString(), anyString(), anyString(), anyString(), anyString(),
-                anyString(), anyString(), anyString(), anyString(), anyInt(), anyInt(), eq(true)))
+                anyString(), anyString(), anyString(), anyString(), anyInt(), anyInt(), eq(true), any()))
                 .thenReturn(newId);
     }
 
@@ -99,7 +99,7 @@ class UserApiConfigServiceTest {
                 "[{\"name\":\"X-Trace\",\"value\":\"t-1\",\"enabled\":true}]",
                 "[{\"name\":\"page\",\"type\":\"number\",\"enabled\":true}]",
                 "json", "{\"a\":1}", "测试组", "简历,测试", 60000, 3, true,
-                "2026-11-15 10:00", "2026-11-15 10:00")));
+                "2026-11-15 10:00", "2026-11-15 10:00", null)));
 
         Map<String, Object> out = service.save(payload("配置A", "https://api.example.com/v1"));
 
@@ -111,7 +111,7 @@ class UserApiConfigServiceTest {
 
         verify(dao).insert(eq(1L), eq("配置A"), eq("GET"), eq("https://api.example.com/v1"),
                 anyString(), anyString(), eq("json"), eq("{\"a\":1}"), eq("测试组"), eq("简历,测试"),
-                eq(60000), eq(3), eq(true));
+                eq(60000), eq(3), eq(true), anyString());
     }
 
     @Test
@@ -119,7 +119,8 @@ class UserApiConfigServiceTest {
     void blankNameRejected() {
         assertThrows(BizException.class, () -> service.save(payload("  ", "https://api.example.com/v1")));
         verify(dao, never()).insert(anyLong(), anyString(), anyString(), anyString(), anyString(),
-                anyString(), anyString(), anyString(), anyString(), anyString(), anyInt(), anyInt(), org.mockito.ArgumentMatchers.anyBoolean());
+                anyString(), anyString(), anyString(), anyString(), anyString(), anyInt(), anyInt(),
+                org.mockito.ArgumentMatchers.anyBoolean(), anyString());
     }
 
     @Test
@@ -192,7 +193,7 @@ class UserApiConfigServiceTest {
         assertThrows(BizException.class, () -> service.save(withId(payload("别人的配置", "https://api.example.com/v1"), 5L)));
         verify(dao, never()).update(anyLong(), anyLong(), anyString(), anyString(), anyString(),
                 anyString(), anyString(), anyString(), anyString(), anyString(), anyString(),
-                anyInt(), anyInt(), org.mockito.ArgumentMatchers.anyBoolean());
+                anyInt(), anyInt(), org.mockito.ArgumentMatchers.anyBoolean(), anyString());
     }
 
     @Test
@@ -202,7 +203,7 @@ class UserApiConfigServiceTest {
         when(dao.countByName(1L, "新名称")).thenReturn(0);
         when(dao.update(eq(7L), eq(1L), eq("新名称"), anyString(), anyString(), anyString(),
                 anyString(), anyString(), anyString(), anyString(), anyString(), anyInt(), anyInt(),
-                org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(1);
+                org.mockito.ArgumentMatchers.anyBoolean(), anyString())).thenReturn(1);
         when(dao.findById(7L)).thenReturn(Optional.of(row(7L, 1L, "新名称")));
 
         Map<String, Object> out = service.save(withId(payload("新名称", "https://api.example.com/v1"), 7L));
@@ -268,14 +269,14 @@ class UserApiConfigServiceTest {
         when(dao.findById(4L)).thenReturn(Optional.of(new UserApiConfigDao.Row(
                 4L, 1L, "已停用", "POST", "https://api.example.com/v1",
                 "[]", "[]", "none", "", "默认分组", "", 15000, 0, false,
-                "2026-11-15 10:00", "2026-11-15 10:00")));
+                "2026-11-15 10:00", "2026-11-15 10:00", null)));
         assertThrows(BizException.class, () -> service.invoke(4L, Map.of()));
 
         when(dao.findById(6L)).thenReturn(Optional.of(new UserApiConfigDao.Row(
                 6L, 1L, "已启用", "POST", "https://api.example.com/v1",
                 "[]", "[{\"name\":\"page\",\"type\":\"number\",\"defaultValue\":\"1\",\"enabled\":true}]",
                 "none", "", "默认分组", "", 15000, 1, true,
-                "2026-11-15 10:00", "2026-11-15 10:00")));
+                "2026-11-15 10:00", "2026-11-15 10:00", null)));
         when(invoker.execute(any())).thenReturn(Map.of("ok", true));
 
         service.invoke(6L, Map.of("params", Map.of("page", "3")));
@@ -287,6 +288,179 @@ class UserApiConfigServiceTest {
         assertEquals(1, captor.getValue().retries());
     }
 
+
+    /* ---------------- 模型扩展（v2.6） ---------------- */
+
+    @Test
+    @DisplayName("模型：OpenAI 格式自动补 /chat/completions")
+    void openAiFormatAppendsPath() {
+        when(invoker.execute(any())).thenReturn(Map.of("ok", true));
+        Map<String, Object> p = payload("模型配置", "https://api.example.com/v1");
+        p.put("extra", Map.of("apiFormat", "openai", "modelId", "gpt-4o-mini", "fullUrl", false));
+
+        service.test(p);
+
+        ArgumentCaptor<UserApiInvokeService.Request> captor =
+                ArgumentCaptor.forClass(UserApiInvokeService.Request.class);
+        verify(invoker).execute(captor.capture());
+        assertEquals("https://api.example.com/v1/chat/completions", captor.getValue().url());
+    }
+
+    @Test
+    @DisplayName("模型：请求体占位符自动替换为真实模型 ID")
+    void openAiReplacesModelPlaceholderInBody() {
+        when(invoker.execute(any())).thenReturn(Map.of("ok", true));
+        Map<String, Object> p = payload("占位符配置", "https://api.example.com/v1");
+        p.put("method", "post");
+        p.put("body", "{\"model\":\"在此填写模型 ID\",\"messages\":[]}");
+        p.put("extra", Map.of("apiFormat", "openai", "modelId", "gpt-4o-mini"));
+
+        service.test(p);
+
+        ArgumentCaptor<UserApiInvokeService.Request> captor =
+                ArgumentCaptor.forClass(UserApiInvokeService.Request.class);
+        verify(invoker).execute(captor.capture());
+        assertTrue(captor.getValue().body().contains("\"model\":\"gpt-4o-mini\""));
+        assertFalse(captor.getValue().body().contains("在此填写模型 ID"));
+    }
+
+    @Test
+    @DisplayName("模型：完整 URL 与通用格式都保持原地址")
+    void fullUrlAndGenericKeepUrl() {
+        when(invoker.execute(any())).thenReturn(Map.of("ok", true));
+
+        Map<String, Object> p1 = payload("完整地址", "https://api.example.com/v1/chat/completions");
+        p1.put("extra", Map.of("apiFormat", "openai", "modelId", "m", "fullUrl", true));
+        service.test(p1);
+
+        Map<String, Object> p2 = payload("通用接口", "https://api.example.com/v1/items");
+        p2.put("extra", Map.of("apiFormat", "generic"));
+        service.test(p2);
+
+        ArgumentCaptor<UserApiInvokeService.Request> captor =
+                ArgumentCaptor.forClass(UserApiInvokeService.Request.class);
+        verify(invoker, org.mockito.Mockito.times(2)).execute(captor.capture());
+        assertEquals("https://api.example.com/v1/chat/completions", captor.getAllValues().get(0).url());
+        assertEquals("https://api.example.com/v1/items", captor.getAllValues().get(1).url());
+    }
+
+    @Test
+    @DisplayName("模型：OpenAI 格式缺少模型 ID 被拒绝")
+    void openAiRequiresModelId() {
+        Map<String, Object> p = payload("缺少模型", "https://api.example.com/v1");
+        p.put("extra", Map.of("apiFormat", "openai"));
+        assertThrows(BizException.class, () -> service.test(p));
+    }
+
+    @Test
+    @DisplayName("模型：扩展字段落库并在回显中返回")
+    void extraPersistedAndReturned() {
+        when(dao.countByUser(1L)).thenReturn(0);
+        when(dao.countByName(1L, "模型配置")).thenReturn(0);
+        stubInsert(12L);
+        String extraJson = "{\"apiFormat\":\"openai\",\"fullUrl\":false,\"modelId\":\"gpt-4o-mini\","
+                + "\"displayName\":\"GPT-4o mini\",\"modelSeries\":\"openai\",\"contextTokens\":128000,"
+                + "\"maxOutputTokens\":16000,\"toolRounds\":500,\"supportsImage\":true}";
+        when(dao.findById(12L)).thenReturn(Optional.of(new UserApiConfigDao.Row(
+                12L, 1L, "模型配置", "POST", "https://api.example.com/v1",
+                "[]", "[]", "json", "{\"model\":\"gpt-4o-mini\"}", "默认分组", "",
+                15000, 0, true, "2026-11-22 10:00", "2026-11-22 10:00", extraJson)));
+
+        Map<String, Object> p = payload("模型配置", "https://api.example.com/v1");
+        p.put("method", "post");
+        p.put("extra", Map.of(
+                "apiFormat", "openai", "fullUrl", false, "modelId", "gpt-4o-mini",
+                "displayName", "GPT-4o mini", "modelSeries", "openai",
+                "contextTokens", "128k", "maxOutputTokens", 16000,
+                "toolRounds", 500, "supportsImage", true));
+
+        Map<String, Object> out = service.save(p);
+
+        ArgumentCaptor<String> extra = ArgumentCaptor.forClass(String.class);
+        verify(dao).insert(eq(1L), eq("模型配置"), eq("POST"), eq("https://api.example.com/v1"),
+                anyString(), anyString(), eq("json"), eq("{\"a\":1}"), eq("测试组"), eq("简历,测试"),
+                eq(60000), eq(3), eq(true), extra.capture());
+        assertTrue(extra.getValue().contains("\"modelId\":\"gpt-4o-mini\""));
+        assertTrue(extra.getValue().contains("\"contextTokens\":128000"), "128k 应转换为 128000");
+        assertTrue(extra.getValue().contains("\"maxOutputTokens\":16000"));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> returned = (Map<String, Object>) out.get("extra");
+        assertEquals("openai", returned.get("apiFormat"));
+        assertEquals("gpt-4o-mini", returned.get("modelId"));
+        assertEquals("GPT-4o mini", returned.get("displayName"));
+        assertEquals(true, returned.get("supportsImage"));
+    }
+
+    @Test
+    @DisplayName("模型：Token 简写可解析，非法值被拒绝")
+    void tokenShorthandAndInvalidValue() {
+        when(dao.countByUser(1L)).thenReturn(0);
+        when(dao.countByName(1L, "Token配置")).thenReturn(0);
+        stubInsert(13L);
+        when(dao.findById(13L)).thenReturn(Optional.of(row(13L, 1L, "Token配置")));
+        Map<String, Object> p = payload("Token配置", "https://api.example.com/v1");
+        p.put("extra", Map.of("apiFormat", "generic", "contextTokens", "1M", "maxOutputTokens", "4k"));
+        service.save(p);
+
+        ArgumentCaptor<String> extra = ArgumentCaptor.forClass(String.class);
+        verify(dao).insert(anyLong(), anyString(), anyString(), anyString(), anyString(), anyString(),
+                anyString(), anyString(), anyString(), anyString(), anyInt(), anyInt(),
+                org.mockito.ArgumentMatchers.anyBoolean(), extra.capture());
+        assertTrue(extra.getValue().contains("\"contextTokens\":1000000"));
+        assertTrue(extra.getValue().contains("\"maxOutputTokens\":4000"));
+
+        Map<String, Object> bad = payload("非法Token", "https://api.example.com/v1");
+        bad.put("extra", Map.of("apiFormat", "generic", "contextTokens", "很多"));
+        assertThrows(BizException.class, () -> service.save(bad));
+    }
+
+    @Test
+    @DisplayName("模型：旧配置没有 extra 时按通用格式回显默认值")
+    void legacyConfigDefaultsToGeneric() {
+        when(dao.findById(14L)).thenReturn(Optional.of(row(14L, 1L, "旧配置")));
+        Map<String, Object> out = service.get(14L);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> extra = (Map<String, Object>) out.get("extra");
+        assertEquals("generic", extra.get("apiFormat"));
+        assertEquals("", extra.get("modelId"));
+        assertEquals(0, extra.get("contextTokens"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("侦测：解析 /models、转换地址并推断系列与能力")
+    void discoverModelsParsesList() {
+        when(invoker.execute(any())).thenReturn(Map.of(
+                "ok", true,
+                "body", "{\"data\":[{\"id\":\"cn:glm-5.3-flash\"},"
+                        + "{\"id\":\"gpt-4o\",\"context_length\":128000},"
+                        + "{\"id\":\"cn:glm-4.6v\"}]}",
+                "durationMs", 12));
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("url", "http://ai-gateway.example.com/v1/chat/completions");
+        p.put("apiKey", "wbk-test-key");
+
+        Map<String, Object> out = service.discoverModels(p);
+
+        ArgumentCaptor<UserApiInvokeService.Request> captor =
+                ArgumentCaptor.forClass(UserApiInvokeService.Request.class);
+        verify(invoker).execute(captor.capture());
+        assertEquals("http://ai-gateway.example.com/v1/models", captor.getValue().url());
+        assertEquals("Bearer wbk-test-key", captor.getValue().headers().get("Authorization"));
+        assertEquals(3, out.get("modelCount"));
+
+        List<Map<String, Object>> models = (List<Map<String, Object>>) out.get("models");
+        Map<String, Object> glm46v = models.get(0);
+        assertEquals("cn:glm-4.6v", glm46v.get("id"));
+        assertEquals("zhipu", glm46v.get("series"));
+        assertEquals(true, glm46v.get("supportsImage"));
+        Map<String, Object> gpt = models.stream()
+                .filter((m) -> "gpt-4o".equals(m.get("id"))).findFirst().orElseThrow();
+        assertEquals("openai", gpt.get("series"));
+        assertEquals(128000, gpt.get("contextTokens"));
+        assertEquals(true, gpt.get("supportsImage"));
+    }
 
     /* ---------------- 请求头加密（v2.1） ---------------- */
 
@@ -309,14 +483,14 @@ class UserApiConfigServiceTest {
         when(dao.findById(11L)).thenReturn(Optional.of(new UserApiConfigDao.Row(
                 11L, 1L, "加密配置", "GET", "https://api.example.com/v1", stored, "[]",
                 "none", "", "测试组", "简历,测试", 15000, 0, true,
-                "2026-11-16 10:00", "2026-11-16 10:00")));
+                "2026-11-16 10:00", "2026-11-16 10:00", null)));
 
         service.save(headerPayload("加密配置", "https://api.example.com/v1"));
 
         ArgumentCaptor<String> headers = ArgumentCaptor.forClass(String.class);
         verify(dao).insert(eq(1L), eq("加密配置"), eq("GET"), eq("https://api.example.com/v1"),
                 headers.capture(), anyString(), eq("json"), eq("{\"a\":1}"), eq("测试组"), eq("简历,测试"),
-                anyInt(), anyInt(), eq(true));
+                anyInt(), anyInt(), eq(true), anyString());
         assertTrue(headers.getValue().contains("enc:v1:"), "请求头值应加密落库");
         assertTrue(headers.getValue().contains("X-Trace"), "请求头名称保持明文以便展示");
         assertFalse(headers.getValue().contains("super-secret-123"), "明文不得写入数据库");
@@ -330,7 +504,7 @@ class UserApiConfigServiceTest {
         when(dao.findById(2L)).thenReturn(Optional.of(new UserApiConfigDao.Row(
                 2L, 1L, "回显配置", "GET", "https://api.example.com/v1", stored, "[]",
                 "none", "", "默认分组", "", 15000, 0, true,
-                "2026-11-16 10:00", "2026-11-16 10:00")));
+                "2026-11-16 10:00", "2026-11-16 10:00", null)));
 
         Map<String, Object> out = service.get(2L);
         @SuppressWarnings("unchecked")
@@ -351,10 +525,10 @@ class UserApiConfigServiceTest {
         when(dao.findById(3L)).thenReturn(Optional.of(new UserApiConfigDao.Row(
                 3L, 1L, "改配置", "GET", "https://api.example.com/v1", stored, "[]",
                 "none", "", "默认分组", "", 15000, 0, true,
-                "2026-11-16 10:00", "2026-11-16 10:00")));
+                "2026-11-16 10:00", "2026-11-16 10:00", null)));
         when(dao.update(anyLong(), anyLong(), anyString(), anyString(), anyString(), anyString(),
                 anyString(), anyString(), anyString(), anyString(), anyString(), anyInt(), anyInt(),
-                org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(1);
+                org.mockito.ArgumentMatchers.anyBoolean(), anyString())).thenReturn(1);
 
         Map<String, Object> p = payload("改配置", "https://api.example.com/v1");
         p.put("headers", List.of(Map.of("name", "Authorization", "value", "", "keep", true)));
@@ -363,7 +537,7 @@ class UserApiConfigServiceTest {
         ArgumentCaptor<String> headers = ArgumentCaptor.forClass(String.class);
         verify(dao).update(eq(3L), eq(1L), eq("改配置"), eq("GET"), eq("https://api.example.com/v1"),
                 headers.capture(), anyString(), eq("json"), eq("{\"a\":1}"), eq("测试组"), eq("简历,测试"),
-                eq(60000), eq(3), eq(true));
+                eq(60000), eq(3), eq(true), anyString());
         assertTrue(headers.getValue().contains("enc:v1:"));
         assertFalse(headers.getValue().contains("keep-me-please"), "重写后仍是密文");
         String storedValue = new ObjectMapper().readTree(headers.getValue()).get(0).get("value").asText();
@@ -386,7 +560,7 @@ class UserApiConfigServiceTest {
                 7L, 1L, "历史配置", "GET", "https://api.example.com/v1",
                 "[{\"name\":\"X-Trace\",\"value\":\"legacy-1\",\"enabled\":true}]", "[]",
                 "none", "", "默认分组", "", 15000, 0, true,
-                "2026-11-16 10:00", "2026-11-16 10:00")));
+                "2026-11-16 10:00", "2026-11-16 10:00", null)));
         when(invoker.execute(any())).thenReturn(Map.of("ok", true));
 
         service.invoke(7L, Map.of());
@@ -404,7 +578,7 @@ class UserApiConfigServiceTest {
                 9L, 1L, "待迁移", "GET", "https://api.example.com/v1",
                 "[{\"name\":\"Authorization\",\"value\":\"plain-secret\",\"enabled\":true}]", "[]",
                 "none", "", "默认分组", "", 15000, 0, true,
-                "2026-11-16 10:00", "2026-11-16 10:00")));
+                "2026-11-16 10:00", "2026-11-16 10:00", null)));
         when(dao.updateHeaders(eq(9L), anyString())).thenReturn(1);
 
         service.encryptLegacyHeaders();

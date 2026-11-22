@@ -330,7 +330,8 @@ window.Api = (() => {
   function matchLocal(item, q, group, tag) {
     const keyword = (q || '').trim().toLowerCase();
     if (keyword) {
-      const hit = [item.name, item.url, (item.tags || []).join(',')]
+      const extra = item.extra || {};
+      const hit = [item.name, item.url, (item.tags || []).join(','), extra.displayName, extra.modelId]
         .some((v) => String(v || '').toLowerCase().includes(keyword));
       if (!hit) return false;
     }
@@ -431,6 +432,11 @@ window.Api = (() => {
     async test(payload) {
       const timeout = Number(payload && payload.timeoutMs) || 15000;
       return withRetry(() => post('/user-apis/test', payload || {}, { timeout: timeout + 10000 }), 1);
+    },
+
+    /** 侦测网关 /models（临时请求，不保存配置与密钥） */
+    async discoverModels(payload) {
+      return post('/user-apis/discover-models', payload || {}, { timeout: 30000 });
     },
 
     /** 调用已保存配置；overrides 支持 {params, headers, body} */

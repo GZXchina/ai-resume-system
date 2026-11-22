@@ -132,6 +132,7 @@ CREATE TABLE job (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 学生自定义 API 配置（v2.0）：headers/params 以 JSON 文本存储，tags 为逗号分隔
+-- v2.6：extra_json 保存模型 API 扩展信息（API 格式、模型 ID、上下文窗口、工具轮数、图片输入等）
 CREATE TABLE user_api_config (
   id           BIGINT AUTO_INCREMENT PRIMARY KEY,
   user_id      BIGINT       NOT NULL,
@@ -140,6 +141,7 @@ CREATE TABLE user_api_config (
   url          VARCHAR(500) NOT NULL,
   headers_json TEXT         NULL,
   params_json  TEXT         NULL,
+  extra_json   TEXT         NULL,
   body_type    VARCHAR(20)  NOT NULL DEFAULT 'none',
   body_json    TEXT         NULL,
   group_name   VARCHAR(40)  NOT NULL DEFAULT '默认分组',

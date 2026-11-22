@@ -50,6 +50,37 @@
   .detail-row .k { color: var(--ink-faint); flex: 0 0 58px; }
   .detail-row .v { color: var(--ink); min-width: 0; word-break: break-all; }
   .side-empty { padding: 26px 12px; text-align: center; color: var(--ink-faint); font-size: 12px; }
+  .mini-label { font-size: 10.5px; color: var(--ink-faint); letter-spacing: .04em; }
+  .switch-row { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--ink-sub); cursor: pointer; user-select: none; }
+  .switch-row input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .switch { position: relative; width: 34px; height: 19px; border-radius: 999px; background: #D9D4C8; transition: background .15s ease; flex: 0 0 auto; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .15s ease; }
+  .switch-row input:checked + .switch { background: var(--pine-700); }
+  .switch-row input:checked + .switch::after { transform: translateX(15px); }
+  .password-wrap { position: relative; }
+  .password-wrap .input { padding-right: 42px; }
+  .password-eye { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-faint); cursor: pointer; display: grid; place-items: center; }
+  .password-eye:hover { background: var(--surface-2); color: var(--ink); }
+  .password-eye [data-icon] svg { width: 16px; height: 16px; }
+  .input-count-wrap { position: relative; }
+  .input-count-wrap .input { padding-right: 54px; }
+  .char-count { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 10.5px; color: var(--ink-faint); font-family: var(--font-mono); }
+  .collapse-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0; border: 0; background: transparent; color: var(--ink); font-size: 12.5px; font-weight: 700; cursor: pointer; }
+  .collapse-head [data-icon] svg { width: 15px; height: 15px; transition: transform .15s ease; color: var(--ink-faint); }
+  .collapse-head[aria-expanded="true"] [data-icon] svg { transform: rotate(180deg); }
+  .collapse-body { margin-top: 12px; }
+  .token-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .token-field { display: flex; flex-direction: column; gap: 6px; }
+  .quick-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .quick-chip { border: 1px solid var(--border); background: var(--surface); color: var(--ink-sub); font-size: 10.5px; padding: 3px 8px; border-radius: 6px; cursor: pointer; font-family: var(--font-mono); }
+  .quick-chip:hover { border-color: var(--pine-500); color: var(--pine-700); }
+  .radio-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+  .radio-pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; font-size: 12px; color: var(--ink-sub); cursor: pointer; background: var(--surface); }
+  .radio-pill input { accent-color: var(--pine-700); }
+  .radio-pill:has(input:checked) { border-color: var(--pine-500); background: var(--pine-50); color: var(--pine-700); font-weight: 600; }
+  .final-url { margin-top: 2px; font-family: var(--font-mono); font-size: 10.5px; color: var(--pine-700); background: var(--pine-50); border: 1px dashed #D5E6DE; border-radius: 7px; padding: 6px 9px; word-break: break-all; }
+  .section-note { font-size: 11px; color: var(--ink-faint); line-height: 1.5; }
+  @media (max-width: 720px) { .token-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body data-page="api-console">
@@ -152,6 +183,7 @@
             <div id="testPanel" class="hidden">
               <div class="detail-row"><span class="k">名称</span><span class="v" id="selName">—</span></div>
               <div class="detail-row"><span class="k">请求</span><span class="v" id="selRequest">—</span></div>
+              <div class="detail-row"><span class="k">模型</span><span class="v" id="selModel">—</span></div>
               <div class="detail-row"><span class="k">分组</span><span class="v" id="selGroup">—</span></div>
               <div class="row mt-12" style="gap:8px">
                 <button class="btn btn-primary btn-sm" id="invokeBtn" type="button"><span data-icon="play"></span>发起调用</button>
@@ -204,6 +236,7 @@
   const testSub = $('#testSub');
   const selName = $('#selName');
   const selRequest = $('#selRequest');
+  const selModel = $('#selModel');
   const selGroup = $('#selGroup');
   const invokeResult = $('#invokeResult');
   const snippet = $('#snippet');
@@ -215,6 +248,55 @@
   let searchTimer = null;
 
   const METHOD_CLASS = (m) => 'method-' + String(m || 'GET').toUpperCase();
+
+  /* ---------------- 模型扩展（v2.6） ---------------- */
+
+  const MODEL_SERIES = {
+    default: { label: '默认', auth: 'Authorization', context: 0, output: 0, image: false },
+    openai: { label: 'OpenAI', auth: 'Authorization', context: 128000, output: 16384, image: true },
+    anthropic: { label: 'Anthropic Claude', auth: 'x-api-key', context: 200000, output: 8192, image: true },
+    gemini: { label: 'Google Gemini', auth: 'x-goog-api-key', context: 1000000, output: 8192, image: true },
+    deepseek: { label: 'DeepSeek', auth: 'Authorization', context: 128000, output: 8192, image: false },
+    qwen: { label: '通义千问', auth: 'Authorization', context: 131072, output: 8192, image: false },
+    zhipu: { label: '智谱 GLM', auth: 'Authorization', context: 128000, output: 4096, image: false },
+    kimi: { label: 'Kimi', auth: 'Authorization', context: 262144, output: 8192, image: false },
+    custom: { label: '自定义 / 私有网关', auth: 'Authorization', context: 0, output: 0, image: false }
+  };
+  const AUTH_HEADER_NAMES = ['Authorization', 'x-api-key', 'x-goog-api-key'];
+  const EXTRA_DEFAULTS = {
+    apiFormat: 'openai', fullUrl: false, modelId: '', displayName: '', modelSeries: 'default',
+    contextTokens: 0, maxOutputTokens: 0, toolRounds: 500, supportsImage: false
+  };
+  const seriesLabel = (key) => (MODEL_SERIES[key] || MODEL_SERIES.default).label;
+
+  function formatTokens(value) {
+    const n = Number(value) || 0;
+    if (!n) return '';
+    if (n % 1048576 === 0) return n / 1048576 + 'Mi';
+    if (n % 1024 === 0) return n / 1024 + 'k';
+    if (n % 1000000 === 0) return n / 1000000 + 'M';
+    if (n % 1000 === 0) return n / 1000 + 'k';
+    return String(n);
+  }
+
+  function effectiveUrl(item) {
+    const extra = item.extra || EXTRA_DEFAULTS;
+    const url = item.url || '';
+    if (extra.apiFormat !== 'openai' || extra.fullUrl) return url;
+    const base = url.replace(/\/+$/, '');
+    return base.endsWith('/chat/completions') ? base : base + '/chat/completions';
+  }
+
+  function modelBodyTemplate(modelId) {
+    return JSON.stringify({
+      model: modelId || '在此填写模型 ID',
+      messages: [
+        { role: 'system', content: 'You are a helpful assistant.' },
+        { role: 'user', content: '{{input}}' }
+      ],
+      temperature: 0.7
+    }, null, 2);
+  }
 
   /* ---------------- 列表 ---------------- */
 
@@ -233,11 +315,20 @@
 
   function rowHTML(item) {
     const tagsHTML = (item.tags || []).map((t) => `<span class="chip">${App.esc(t)}</span>`).join('');
+    const extra = item.extra || {};
+    const title = extra.displayName || item.name;
+    const subParts = [];
+    if (extra.displayName && extra.displayName !== item.name) subParts.push(item.name);
+    subParts.push(item.group || '默认分组');
+    if (extra.modelId) subParts.push(extra.modelId);
+    if (extra.modelSeries && extra.modelSeries !== 'default') subParts.push(seriesLabel(extra.modelSeries));
+    if (!item.enabled) subParts.push('已停用');
+    subParts.push('更新 ' + App.esc((item.updatedAt || '').slice(5)));
     return `
       <tr data-id="${item.id}">
         <td>
-          <div class="cell-main">${App.esc(item.name)}</div>
-          <div class="cell-sub">${App.esc(item.group || '默认分组')}${item.enabled ? '' : ' · 已停用'} · 更新 ${App.esc((item.updatedAt || '').slice(5))}</div>
+          <div class="cell-main">${App.esc(title)}</div>
+          <div class="cell-sub">${subParts.map(App.esc).join(' · ')}</div>
           ${tagsHTML ? `<div class="chips mt-8">${tagsHTML}</div>` : ''}
         </td>
         <td>
@@ -342,20 +433,30 @@
     if (!item) {
       testBadge.textContent = '未选择';
       testBadge.className = 'tag tag-neutral';
+      testSub.textContent = '从左侧选择一个配置后可发起真实请求';
+      selName.textContent = '—';
+      selRequest.textContent = '—';
+      selModel.textContent = '—';
+      selGroup.textContent = '—';
+      snippet.textContent = '// 先在左侧选择一个配置生成示例';
       return;
     }
     testBadge.textContent = item.enabled ? '可调用' : '已停用';
     testBadge.className = 'tag ' + (item.enabled ? 'tag-success' : 'tag-warn');
     testSub.textContent = '真实请求由服务端代发，避免浏览器跨域';
-    selName.textContent = item.name;
-    selRequest.textContent = item.method + ' ' + item.url;
+    const extra = item.extra || {};
+    selName.textContent = extra.displayName || item.name;
+    selRequest.textContent = item.method + ' ' + effectiveUrl(item);
+    selModel.textContent = extra.modelId
+      ? extra.modelId + (extra.modelSeries && extra.modelSeries !== 'default' ? ' · ' + seriesLabel(extra.modelSeries) : '')
+      : '—';
     selGroup.textContent = (item.group || '默认分组') + ((item.tags || []).length ? ' · ' + item.tags.join(' / ') : '');
     const paramExample = {};
     (item.params || []).filter((p) => p.enabled !== false).forEach((p) => {
       paramExample[p.name] = p.value || p.defaultValue || '';
     });
     snippet.textContent =
-      `// ${item.name}\n`
+      `// ${extra.displayName || item.name}\n`
       + `const res = await Api.Custom.invoke('${item.id}', {\n`
       + `  params: ${JSON.stringify(paramExample, null, 2).replace(/\n/g, '\n  ')}\n`
       + `});\n`
@@ -450,39 +551,160 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
 
   function openEditor(item) {
     const isEdit = !!item;
-    const data = item || { method: 'GET', url: '', group: '', tags: [], headers: [], params: [], bodyType: 'none', body: '', timeoutMs: 15000, retries: 0, enabled: true };
+    const data = item || {
+      method: 'POST', url: '', group: '', tags: [], headers: [], params: [],
+      bodyType: 'json', body: '', timeoutMs: 15000, retries: 0, enabled: true,
+      extra: Object.assign({}, EXTRA_DEFAULTS)
+    };
+    const extra = Object.assign({}, EXTRA_DEFAULTS, data.extra || {});
+    if (!isEdit) extra.apiFormat = 'openai';
+    const storedAuth = (data.headers || []).find(
+      (h) => AUTH_HEADER_NAMES.includes(h.name) && (h.hasValue || h.masked)
+    ) || null;
+    const displayName = extra.displayName || '';
+    const bodyValue = data.body || (extra.apiFormat === 'openai' ? modelBodyTemplate(extra.modelId) : '');
+    const methodOptions = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
+      .map((x) => `<option value="${x}"${x === data.method ? ' selected' : ''}>${x}</option>`).join('');
+    const bodyTypeOptions = [['none', '无请求体'], ['json', 'JSON'], ['form', '表单（key=value）'], ['text', '纯文本']]
+      .map(([v, label]) => `<option value="${v}"${v === data.bodyType ? ' selected' : ''}>${label}</option>`).join('');
+    const seriesOptions = Object.entries(MODEL_SERIES)
+      .map(([key, cfg]) => `<option value="${key}"${key === extra.modelSeries ? ' selected' : ''}>${cfg.label}</option>`).join('');
+    const apiKeyPlaceholder = storedAuth
+      ? '已加密：' + (storedAuth.value || '****') + '（留空保持不变）'
+      : '请输入 API Key';
+    const toolRoundsValue = extra.toolRounds != null
+      ? extra.toolRounds
+      : (extra.apiFormat === 'openai' ? 500 : 0);
+
     const m = App.modal({
       wide: true,
-      title: isEdit ? '编辑自定义 API' : '新建自定义 API',
-      sub: '填写请求定义，测试通过后保存；保存后对其他页面脚本立即可用',
+      title: isEdit ? '编辑自定义 API' : '添加自定义 API',
+      sub: '按模型 API 填写；测试通过后保存，保存后对其他页面脚本立即可用',
       body: `
         <div class="editor-block">
           <div class="form-grid">
             <div class="field" id="fName">
-              <label class="field-label" for="edName">API 名称<span class="req">*</span></label>
-              <input class="input" id="edName" maxlength="60" placeholder="例如：简历解析接口" value="${App.esc(data.name || '')}">
-              <div class="field-error">请填写 API 名称</div>
+              <label class="field-label" for="edName">配置名称<span class="req">*</span></label>
+              <input class="input" id="edName" maxlength="60" placeholder="例如：GPT-4o mini 对话接口" value="${App.esc(data.name || '')}">
+              <div class="field-error">请填写配置名称</div>
+              <div class="field-hint">同一账号内唯一，用于脚本按名称调用</div>
             </div>
             <div class="field">
-              <label class="field-label" for="edMethod">请求方法</label>
-              <select class="select" id="edMethod">
-                ${['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((x) => `<option value="${x}"${x === data.method ? ' selected' : ''}>${x}</option>`).join('')}
+              <label class="field-label" for="edApiFormat">API 格式<span class="req">*</span></label>
+              <select class="select" id="edApiFormat">
+                <option value="openai"${extra.apiFormat === 'openai' ? ' selected' : ''}>OpenAI Chat Completions 格式</option>
+                <option value="generic"${extra.apiFormat === 'generic' ? ' selected' : ''}>通用 HTTP（自定义方法 / 请求体）</option>
               </select>
             </div>
             <div class="field span-2" id="fUrl">
-              <label class="field-label" for="edUrl">请求地址<span class="req">*</span></label>
-              <input class="input" id="edUrl" maxlength="500" placeholder="https://api.example.com/v1/items" value="${App.esc(data.url || '')}" spellcheck="false">
+              <div class="row-between" style="margin-bottom:6px">
+                <label class="field-label" for="edUrl" style="margin:0">自定义请求地址<span class="req">*</span></label>
+                <label class="switch-row" id="fullUrlRow">
+                  <span>完整 URL</span>
+                  <input type="checkbox" id="edFullUrl" ${extra.fullUrl ? 'checked' : ''}>
+                  <span class="switch"></span>
+                </label>
+              </div>
+              <input class="input" id="edUrl" maxlength="500" placeholder="例如 https://api.openai.com/v1" value="${App.esc(data.url || '')}" spellcheck="false">
               <div class="field-error">地址需以 http:// 或 https:// 开头</div>
-              <div class="field-hint">不支持跨域也可用：真实请求由本系统服务端代发</div>
+              <div class="field-hint" id="urlHint"></div>
+              <div class="final-url hidden" id="finalUrlPreview"></div>
+            </div>
+            <div class="field" id="fModelId">
+              <div class="row-between" style="margin-bottom:0">
+                <label class="field-label" for="edModelId" style="margin:0">模型 ID<span class="req" id="modelIdReq">*</span></label>
+                <button class="btn btn-ghost btn-sm" id="detectModelsBtn" type="button"><span data-icon="search"></span>侦测模型</button>
+              </div>
+              <input class="input" id="edModelId" maxlength="100" placeholder="例如 gpt-4o-mini，或点「侦测模型」自动获取" value="${App.esc(extra.modelId || '')}">
+              <select class="select hidden" id="edModelPicker"></select>
+              <div class="field-hint hidden" id="modelDetectHint"></div>
+              <div class="field-error">OpenAI 格式需填写模型 ID</div>
             </div>
             <div class="field">
-              <label class="field-label" for="edGroup">分组</label>
-              <input class="input" id="edGroup" maxlength="40" list="groupOptions" placeholder="默认分组" value="${App.esc(data.group || '')}">
-              <datalist id="groupOptions">${groups.map((g) => `<option value="${App.esc(g)}"></option>`).join('')}</datalist>
+              <label class="field-label" for="edDisplayName">模型展示名称</label>
+              <div class="input-count-wrap">
+                <input class="input" id="edDisplayName" maxlength="64" placeholder="未设置时默认显示模型 ID" value="${App.esc(displayName)}">
+                <span class="char-count" id="displayNameCount">${displayName.length}/64</span>
+              </div>
+              <div class="field-hint">仅用于列表展示，不参与请求</div>
             </div>
+            <div class="field span-2">
+              <label class="field-label" for="edApiKey">API 密钥</label>
+              <div class="password-wrap">
+                <input class="input" id="edApiKey" type="password" autocomplete="new-password" placeholder="${App.esc(apiKeyPlaceholder)}">
+                <button class="password-eye" id="toggleApiKey" type="button" title="显示密钥" aria-label="显示密钥"><span data-icon="eye"></span></button>
+              </div>
+              <div class="field-hint" id="apiKeyHint"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="editor-block">
+          <button class="collapse-head" type="button" id="advancedToggle" aria-expanded="false">
+            <span>高级配置</span><span data-icon="chevron-down"></span>
+          </button>
+          <div class="collapse-body hidden" id="advancedBody">
+            <div class="form-grid">
+              <div class="field">
+                <label class="field-label" for="edModelSeries">模型系列</label>
+                <select class="select" id="edModelSeries">${seriesOptions}</select>
+                <div class="field-hint">用于带出上下文窗口与图片支持的推荐值</div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="edToolRounds">工具调用轮数</label>
+                <input class="input" id="edToolRounds" type="number" min="0" max="1000" step="1" value="${toolRoundsValue}">
+                <div class="field-hint">0 ~ 1000，记录模型能力，不参与请求重试</div>
+              </div>
+              <div class="field span-2">
+                <div class="row-between" style="margin-bottom:6px">
+                  <span class="field-label" style="margin:0">上下文窗口（Token）</span>
+                  <span class="small faint">留空则使用该系列推荐值</span>
+                </div>
+                <div class="token-grid">
+                  <div class="token-field">
+                    <div class="mini-label">输入</div>
+                    <input class="input" id="edContextTokens" placeholder="输入数值，留空则使用最佳默认值" value="${formatTokens(extra.contextTokens)}">
+                    <div class="quick-chips" data-input="edContextTokens">
+                      <button class="quick-chip" type="button" data-value="128k">128k</button>
+                      <button class="quick-chip" type="button" data-value="256k">256k</button>
+                      <button class="quick-chip" type="button" data-value="512k">512k</button>
+                      <button class="quick-chip" type="button" data-value="1M">1M</button>
+                    </div>
+                  </div>
+                  <div class="token-field">
+                    <div class="mini-label">输出</div>
+                    <input class="input" id="edMaxOutputTokens" placeholder="输入数值，留空则使用最佳默认值" value="${formatTokens(extra.maxOutputTokens)}">
+                    <div class="quick-chips" data-input="edMaxOutputTokens">
+                      <button class="quick-chip" type="button" data-value="4k">4k</button>
+                      <button class="quick-chip" type="button" data-value="16k">16k</button>
+                      <button class="quick-chip" type="button" data-value="32k">32k</button>
+                      <button class="quick-chip" type="button" data-value="128k">128k</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="field span-2">
+                <label class="field-label">支持图片输入</label>
+                <div class="radio-pills">
+                  <label class="radio-pill"><input type="radio" name="edSupportsImage" value="true" ${extra.supportsImage ? 'checked' : ''}>支持</label>
+                  <label class="radio-pill"><input type="radio" name="edSupportsImage" value="false" ${!extra.supportsImage ? 'checked' : ''}>不支持</label>
+                </div>
+                <div class="field-hint">记录模型能力；OpenAI 格式可在 messages 中使用 image_url 内容</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="editor-block">
+          <div class="editor-block-head">
+            <div class="editor-block-title">请求细节</div>
+            <span class="small faint">通用 HTTP 配置</span>
+          </div>
+          <div class="form-grid">
             <div class="field">
-              <label class="field-label" for="edTags">标签<span class="muted small" style="font-weight:400">（逗号分隔）</span></label>
-              <input class="input" id="edTags" maxlength="200" placeholder="例如：简历，解析" value="${App.esc((data.tags || []).join('，'))}">
+              <label class="field-label" for="edMethod">请求方法</label>
+              <select class="select" id="edMethod">${methodOptions}</select>
+              <div class="field-hint" id="methodHint"></div>
             </div>
             <div class="field">
               <label class="field-label" for="edTimeout">超时（毫秒）</label>
@@ -493,6 +715,15 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
               <label class="field-label" for="edRetries">失败重试次数</label>
               <input class="input" id="edRetries" type="number" min="0" max="3" step="1" value="${data.retries || 0}">
               <div class="field-hint">仅对网络异常、429 与 5xx 生效，最多 3 次</div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="edGroup">分组</label>
+              <input class="input" id="edGroup" maxlength="40" list="groupOptions" placeholder="默认分组" value="${App.esc(data.group || '')}">
+              <datalist id="groupOptions">${groups.map((g) => `<option value="${App.esc(g)}"></option>`).join('')}</datalist>
+            </div>
+            <div class="field">
+              <label class="field-label" for="edTags">标签<span class="muted small" style="font-weight:400">（逗号分隔）</span></label>
+              <input class="input" id="edTags" maxlength="200" placeholder="例如：简历，解析" value="${App.esc((data.tags || []).join('，'))}">
             </div>
           </div>
         </div>
@@ -522,12 +753,12 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         <div class="editor-block">
           <div class="editor-block-head">
             <div class="editor-block-title">请求体</div>
-            <select class="select" id="edBodyType" style="width:170px">
-              ${[['none', '无请求体'], ['json', 'JSON'], ['form', '表单（key=value）'], ['text', '纯文本']]
-                .map(([v, label]) => `<option value="${v}"${v === data.bodyType ? ' selected' : ''}>${label}</option>`).join('')}
-            </select>
+            <div class="row" style="gap:8px">
+              <button class="btn btn-ghost btn-sm hidden" id="fillModelBodyBtn" type="button"><span data-icon="sparkles"></span>生成模型请求体</button>
+              <select class="select" id="edBodyType" style="width:170px">${bodyTypeOptions}</select>
+            </div>
           </div>
-          <textarea class="textarea" id="edBody" placeholder="GET 请求通常不需要请求体；JSON 类型请填写合法 JSON" style="min-height:96px">${App.esc(data.body || '')}</textarea>
+          <textarea class="textarea" id="edBody" placeholder="GET 请求通常不需要请求体；JSON 类型请填写合法 JSON" style="min-height:96px">${App.esc(bodyValue)}</textarea>
           <div class="field-hint mt-8" id="bodyHint"></div>
         </div>
 
@@ -536,20 +767,57 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         </div>
 
         <div id="modalResult" class="hidden" style="margin-top:14px"></div>`,
-      footer: `<button class="btn btn-ghost" type="button" data-act="cancel">取消</button>
+      footer: `<span class="section-note" style="margin-right:auto;align-self:center">连通性测试会发起一次真实请求，可能消耗少量 Token</span>
+               <button class="btn btn-ghost" type="button" data-act="reset">重置</button>
+               <button class="btn btn-ghost" type="button" data-act="cancel">取消</button>
                <button class="btn btn-outline" type="button" data-act="test"><span data-icon="play"></span>测试请求</button>
                <button class="btn btn-primary" type="button" data-act="save"><span data-icon="save"></span>保存配置</button>`
     });
 
     const bodyEl = m.body;
-    const headerEditor = bodyEl.querySelector('#headerEditor');
-    const paramEditor = bodyEl.querySelector('#paramEditor');
-    const bodyTypeEl = bodyEl.querySelector('#edBodyType');
-    const bodyElInput = bodyEl.querySelector('#edBody');
-    const bodyHint = bodyEl.querySelector('#bodyHint');
-    const result = bodyEl.querySelector('#modalResult');
+    const pick = (sel) => bodyEl.querySelector(sel);
+    const headerEditor = pick('#headerEditor');
+    const paramEditor = pick('#paramEditor');
+    const nameEl = pick('#edName');
+    const apiFormatEl = pick('#edApiFormat');
+    const urlEl = pick('#edUrl');
+    const fullUrlEl = pick('#edFullUrl');
+    const fullUrlRow = pick('#fullUrlRow');
+    const urlHint = pick('#urlHint');
+    const finalUrlPreview = pick('#finalUrlPreview');
+    const modelIdEl = pick('#edModelId');
+    const modelIdReq = pick('#modelIdReq');
+    const detectModelsBtn = pick('#detectModelsBtn');
+    const modelPicker = pick('#edModelPicker');
+    const modelDetectHint = pick('#modelDetectHint');
+    const displayNameEl = pick('#edDisplayName');
+    const displayNameCount = pick('#displayNameCount');
+    const apiKeyEl = pick('#edApiKey');
+    const toggleApiKeyBtn = pick('#toggleApiKey');
+    const apiKeyHint = pick('#apiKeyHint');
+    const modelSeriesEl = pick('#edModelSeries');
+    const toolRoundsEl = pick('#edToolRounds');
+    const contextTokensEl = pick('#edContextTokens');
+    const maxOutputTokensEl = pick('#edMaxOutputTokens');
+    const methodEl = pick('#edMethod');
+    const methodHint = pick('#methodHint');
+    const bodyTypeEl = pick('#edBodyType');
+    const bodyElInput = pick('#edBody');
+    const bodyHint = pick('#bodyHint');
+    const result = pick('#modalResult');
+    const advancedToggle = pick('#advancedToggle');
+    const advancedBody = pick('#advancedBody');
+    const fillModelBodyBtn = pick('#fillModelBodyBtn');
+    const imageRadios = Array.from(bodyEl.querySelectorAll('input[name="edSupportsImage"]'));
     const saveBtn = m.el.querySelector('[data-act="save"]');
     const testBtn = m.el.querySelector('[data-act="test"]');
+    let imageTouched = false;
+    let lastModelId = (extra.modelId || '').trim();
+    let detectedModels = [];
+    let discovering = false;
+    let lastDiscoverSignature = '';
+
+    const isOpenAI = () => apiFormatEl.value === 'openai';
 
     function syncBodyHint() {
       const type = bodyTypeEl.value;
@@ -558,12 +826,248 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       else if (type === 'json') bodyElInput.placeholder = '{\n  "key": "value"\n}';
       else if (type === 'form') bodyElInput.placeholder = 'username=linzhiyuan\npage=1';
       else bodyElInput.placeholder = '任意文本内容';
-      bodyHint.textContent = type === 'form'
-        ? '每行一个 key=value，发送时自动做 URL 编码'
-        : type === 'json' ? '保存与测试前会校验 JSON 是否合法' : '';
+      bodyHint.textContent = isOpenAI()
+        ? 'OpenAI 格式固定发送 JSON；可点「生成模型请求体」套用模板'
+        : type === 'form' ? '每行一个 key=value，发送时自动做 URL 编码'
+          : type === 'json' ? '保存与测试前会校验 JSON 是否合法' : '';
     }
-    syncBodyHint();
+
+    function updateFinalUrl() {
+      const url = urlEl.value.trim();
+      let final = url;
+      if (isOpenAI() && !fullUrlEl.checked) {
+        const base = url.replace(/\/+$/, '');
+        final = base ? (base.endsWith('/chat/completions') ? base : base + '/chat/completions') : '';
+      }
+      finalUrlPreview.textContent = final ? '最终请求地址：' + final : '';
+      finalUrlPreview.classList.toggle('hidden', !final);
+    }
+
+    function syncApiKeyHint() {
+      const target = (MODEL_SERIES[modelSeriesEl.value] || MODEL_SERIES.default).auth;
+      const headerLabel = target === 'Authorization' ? 'Bearer' : target;
+      if (apiKeyEl.value.trim()) {
+        apiKeyHint.textContent = '保存后加密存储为 ' + headerLabel + ' 请求头；本次填写会覆盖已保存的密钥。';
+      } else if (storedAuth) {
+        apiKeyHint.textContent = '已保存的密钥（' + storedAuth.name + '）将继续沿用；填写新值会覆盖。';
+      } else {
+        apiKeyHint.textContent = '保存后加密存储为 ' + headerLabel + ' 请求头；界面只显示掩码。';
+      }
+    }
+
+    function fillModelBody() {
+      lastModelId = modelIdEl.value.trim();
+      bodyElInput.value = modelBodyTemplate(lastModelId);
+    }
+
+    /** 模型 ID 变化时，仅当请求体里的 model 还是占位符/旧值时才同步，避免覆盖用户自定义内容。 */
+    function syncModelIdInBody() {
+      if (!isOpenAI()) return;
+      const modelId = modelIdEl.value.trim();
+      if (!bodyElInput.value.trim()) {
+        fillModelBody();
+        return;
+      }
+      let parsed;
+      try { parsed = JSON.parse(bodyElInput.value); } catch (e) { return; }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+      const current = typeof parsed.model === 'string' ? parsed.model : '';
+      if (current === '在此填写模型 ID' || current === lastModelId || current === '') {
+        parsed.model = modelId;
+        bodyElInput.value = JSON.stringify(parsed, null, 2);
+        lastModelId = modelId;
+      }
+    }
+
+    function applyDetectedModel(model) {
+      if (!model) return;
+      modelIdEl.value = model.id;
+      const seriesKey = MODEL_SERIES[model.series] ? model.series : 'custom';
+      modelSeriesEl.value = seriesKey;
+      const cfg = MODEL_SERIES[seriesKey];
+      const context = model.contextTokens || cfg.context;
+      const output = model.maxOutputTokens || cfg.output;
+      contextTokensEl.value = context ? formatTokens(context) : '';
+      maxOutputTokensEl.value = output ? formatTokens(output) : '';
+      imageTouched = true;
+      imageRadios.forEach((r) => { r.checked = (r.value === 'true') === !!model.supportsImage; });
+      if (!displayNameEl.value.trim()) displayNameEl.value = model.id;
+      updateDisplayNameCount();
+      syncSeries(false);
+      syncModelIdInBody();
+      modelDetectHint.textContent = '已填入 ' + model.id + ' · ' + seriesLabel(seriesKey)
+        + (model.supportsImage ? ' · 支持图片' : '');
+    }
+
+    async function discoverModels() {
+      const url = urlEl.value.trim();
+      if (!/^https?:\/\/\S+$/i.test(url)) {
+        App.toast('请先填写合法的请求地址', 'error');
+        urlEl.focus();
+        return;
+      }
+      const apiKey = apiKeyEl.value.trim();
+      if (!apiKey && !storedAuth) {
+        App.toast('请先填写 API 密钥（编辑已保存配置可留空沿用）', 'error');
+        apiKeyEl.focus();
+        return;
+      }
+      const signature = url + '|' + (apiKey ? 'new' : 'stored') + '|' + (isEdit ? item.id : '');
+      lastDiscoverSignature = signature;
+      discovering = true;
+      const old = detectModelsBtn.innerHTML;
+      detectModelsBtn.disabled = true;
+      detectModelsBtn.innerHTML = '<span class="spinner"></span> 侦测中';
+      const res = await Api.Custom.discoverModels({
+        id: isEdit ? item.id : undefined,
+        url,
+        apiFormat: apiFormatEl.value,
+        fullUrl: fullUrlEl.checked,
+        apiKey,
+        authHeader: (MODEL_SERIES[modelSeriesEl.value] || MODEL_SERIES.default).auth
+      });
+      detectModelsBtn.disabled = false;
+      detectModelsBtn.innerHTML = old;
+      App.renderIcons(detectModelsBtn);
+      discovering = false;
+      if (res.code !== 0) {
+        lastDiscoverSignature = '';
+        modelPicker.classList.add('hidden');
+        modelDetectHint.textContent = res.message || '未获取到模型列表';
+        modelDetectHint.classList.remove('hidden');
+        App.toast(res.message || '模型侦测失败', 'error');
+        return;
+      }
+      detectedModels = (res.data && res.data.models) || [];
+      modelPicker.innerHTML = '<option value="">请选择模型（' + detectedModels.length + ' 个）</option>'
+        + detectedModels.map((m) => {
+          const meta = [seriesLabel(m.series)];
+          if (m.contextTokens) meta.push(formatTokens(m.contextTokens));
+          if (m.supportsImage) meta.push('支持图片');
+          return `<option value="${App.esc(m.id)}">${App.esc(m.id)} · ${App.esc(meta.join(' · '))}</option>`;
+        }).join('');
+      modelPicker.classList.remove('hidden');
+      modelDetectHint.textContent = '已发现 ' + detectedModels.length + ' 个模型，选择后自动填入模型 ID 与能力参数';
+      modelDetectHint.classList.remove('hidden');
+      const current = modelIdEl.value.trim();
+      if (current && detectedModels.some((m) => m.id === current)) modelPicker.value = current;
+      if (detectedModels.length === 1 && !current) {
+        modelPicker.value = detectedModels[0].id;
+        applyDetectedModel(detectedModels[0]);
+      }
+      App.toast('已发现 ' + detectedModels.length + ' 个模型', 'success');
+    }
+
+    function maybeAutoDiscover() {
+      const url = urlEl.value.trim();
+      if (!/^https?:\/\/\S+$/i.test(url)) return;
+      const apiKey = apiKeyEl.value.trim();
+      if (!apiKey && !storedAuth) return;
+      const signature = url + '|' + (apiKey ? 'new' : 'stored') + '|' + (isEdit ? item.id : '');
+      if (discovering || signature === lastDiscoverSignature) return;
+      discoverModels();
+    }
+
+    function syncFormat() {
+      const openai = isOpenAI();
+      methodEl.disabled = openai;
+      if (openai) methodEl.value = 'POST';
+      bodyTypeEl.disabled = openai;
+      if (openai) bodyTypeEl.value = 'json';
+      methodHint.textContent = openai ? 'OpenAI Chat Completions 固定使用 POST' : '';
+      fullUrlRow.classList.toggle('hidden', !openai);
+      urlHint.textContent = openai
+        ? '不要以斜杠结尾；系统会自动补充 /chat/completions'
+        : '通用 HTTP 格式直接使用该地址';
+      fillModelBodyBtn.classList.toggle('hidden', !openai);
+      modelIdReq.classList.toggle('hidden', !openai);
+      syncBodyHint();
+      updateFinalUrl();
+      if (openai && !bodyElInput.value.trim()) fillModelBody();
+    }
+
+    function syncSeries(applyImageDefaults) {
+      const cfg = MODEL_SERIES[modelSeriesEl.value] || MODEL_SERIES.default;
+      if (!contextTokensEl.value) {
+        contextTokensEl.placeholder = cfg.context
+          ? '推荐 ' + formatTokens(cfg.context) : '输入数值，留空则使用最佳默认值';
+      }
+      if (!maxOutputTokensEl.value) {
+        maxOutputTokensEl.placeholder = cfg.output
+          ? '推荐 ' + formatTokens(cfg.output) : '输入数值，留空则使用最佳默认值';
+      }
+      if (applyImageDefaults && !imageTouched) {
+        imageRadios.forEach((r) => { r.checked = (r.value === 'true') === cfg.image; });
+      }
+      syncApiKeyHint();
+    }
+
+    function updateDisplayNameCount() {
+      displayNameCount.textContent = displayNameEl.value.length + '/64';
+    }
+
+    function tokenInput(value, label, max) {
+      const raw = String(value || '').trim().toLowerCase();
+      if (!raw) return 0;
+      let mult = 1;
+      let text = raw;
+      if (text.endsWith('k')) { mult = 1000; text = text.slice(0, -1); }
+      else if (text.endsWith('m')) { mult = 1000000; text = text.slice(0, -1); }
+      const n = Number(text);
+      if (!Number.isFinite(n) || n < 0) {
+        App.toast(label + '需填写数字，可使用 128k / 1M', 'error');
+        return null;
+      }
+      const valueNum = Math.round(n * mult);
+      if (valueNum > max) {
+        App.toast(label + '不能超过 ' + max.toLocaleString(), 'error');
+        return null;
+      }
+      return valueNum;
+    }
+
+    syncFormat();
+    syncSeries(false);
+    updateDisplayNameCount();
+    if (extra.modelSeries !== 'default' || extra.contextTokens > 0 || extra.maxOutputTokens > 0 || extra.supportsImage) {
+      advancedBody.classList.remove('hidden');
+      advancedToggle.setAttribute('aria-expanded', 'true');
+    }
+
+    advancedToggle.addEventListener('click', () => {
+      const open = advancedBody.classList.contains('hidden');
+      advancedBody.classList.toggle('hidden', !open);
+      advancedToggle.setAttribute('aria-expanded', String(open));
+    });
+    apiFormatEl.addEventListener('change', syncFormat);
+    fullUrlEl.addEventListener('change', updateFinalUrl);
+    urlEl.addEventListener('input', updateFinalUrl);
+    modelIdEl.addEventListener('input', syncModelIdInBody);
+    detectModelsBtn.addEventListener('click', discoverModels);
+    modelPicker.addEventListener('change', () => {
+      const model = detectedModels.find((m) => m.id === modelPicker.value);
+      if (model) applyDetectedModel(model);
+    });
+    urlEl.addEventListener('change', maybeAutoDiscover);
+    apiKeyEl.addEventListener('change', maybeAutoDiscover);
+    displayNameEl.addEventListener('input', updateDisplayNameCount);
+    modelSeriesEl.addEventListener('change', () => syncSeries(true));
+    imageRadios.forEach((r) => r.addEventListener('change', () => { imageTouched = true; }));
     bodyTypeEl.addEventListener('change', syncBodyHint);
+    fillModelBodyBtn.addEventListener('click', fillModelBody);
+    apiKeyEl.addEventListener('input', syncApiKeyHint);
+    toggleApiKeyBtn.addEventListener('click', () => {
+      const show = apiKeyEl.type === 'password';
+      apiKeyEl.type = show ? 'text' : 'password';
+      toggleApiKeyBtn.title = show ? '隐藏密钥' : '显示密钥';
+      toggleApiKeyBtn.setAttribute('aria-label', show ? '隐藏密钥' : '显示密钥');
+    });
+    advancedBody.addEventListener('click', (e) => {
+      const chip = e.target.closest('.quick-chip');
+      if (!chip) return;
+      const input = pick('#' + chip.parentElement.dataset.input);
+      if (input) input.value = chip.dataset.value;
+    });
 
     bodyEl.querySelector('[data-act="addHeader"]').addEventListener('click', () => {
       headerEditor.insertAdjacentHTML('beforeend', headerRowHTML(null));
@@ -598,34 +1102,87 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         defaultValue: row.querySelector('[data-k="defaultValue"]').value,
         enabled: row.querySelector('[data-k="enabled"]').checked
       })).filter((p) => p.name || p.value || p.defaultValue);
+
+      const apiKey = apiKeyEl.value.trim();
+      if (apiKey) {
+        const authName = (MODEL_SERIES[modelSeriesEl.value] || MODEL_SERIES.default).auth;
+        for (let i = headers.length - 1; i >= 0; i -= 1) {
+          if (AUTH_HEADER_NAMES.includes(headers[i].name)) headers.splice(i, 1);
+        }
+        headers.push({
+          name: authName,
+          value: authName === 'Authorization' ? 'Bearer ' + apiKey : apiKey,
+          enabled: true
+        });
+      }
+
+      const contextTokens = tokenInput(contextTokensEl.value, '上下文窗口', 10000000);
+      if (contextTokens == null) return null;
+      const maxOutputTokens = tokenInput(maxOutputTokensEl.value, '输出 Token', 1000000);
+      if (maxOutputTokens == null) return null;
+      const toolRounds = Number(toolRoundsEl.value);
+      if (!Number.isFinite(toolRounds) || toolRounds < 0 || toolRounds > 1000) {
+        App.toast('工具调用轮数需在 0 ~ 1000 之间', 'error');
+        return null;
+      }
+
+      const openai = isOpenAI();
+      const bodyType = openai ? 'json' : bodyTypeEl.value;
+      let body = bodyType === 'none' ? '' : bodyElInput.value;
+      const modelId = modelIdEl.value.trim();
+      if (openai && !body.trim()) body = modelBodyTemplate(modelId);
+      if (openai && body.includes('在此填写模型 ID')) {
+        body = body.replace(/"在此填写模型 ID"/g, JSON.stringify(modelId));
+      }
+      const checkedImage = imageRadios.find((r) => r.checked);
+
       return {
         id: isEdit ? item.id : undefined,
-        name: bodyEl.querySelector('#edName').value.trim(),
-        method: bodyEl.querySelector('#edMethod').value,
-        url: bodyEl.querySelector('#edUrl').value.trim(),
-        group: bodyEl.querySelector('#edGroup').value.trim(),
-        tags: bodyEl.querySelector('#edTags').value.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
+        name: nameEl.value.trim(),
+        method: openai ? 'POST' : methodEl.value,
+        url: urlEl.value.trim(),
+        group: pick('#edGroup').value.trim(),
+        tags: pick('#edTags').value.split(/[,，]/).map((s) => s.trim()).filter(Boolean),
         headers,
         params,
-        bodyType: bodyTypeEl.value,
-        body: bodyTypeEl.value === 'none' ? '' : bodyElInput.value,
-        timeoutMs: Number(bodyEl.querySelector('#edTimeout').value) || 15000,
-        retries: Number(bodyEl.querySelector('#edRetries').value) || 0,
-        enabled: bodyEl.querySelector('#edEnabled').checked
+        bodyType,
+        body,
+        timeoutMs: Number(pick('#edTimeout').value) || 15000,
+        retries: Number(pick('#edRetries').value) || 0,
+        enabled: pick('#edEnabled').checked,
+        extra: {
+          apiFormat: apiFormatEl.value,
+          fullUrl: fullUrlEl.checked,
+          modelId: modelIdEl.value.trim(),
+          displayName: displayNameEl.value.trim(),
+          modelSeries: modelSeriesEl.value,
+          contextTokens,
+          maxOutputTokens,
+          toolRounds,
+          supportsImage: !!checkedImage && checkedImage.value === 'true'
+        }
       };
     }
 
     function validate(payload) {
+      if (!payload) return false;
       const badName = !payload.name;
       const badUrl = !/^https?:\/\/\S+$/i.test(payload.url);
-      bodyEl.querySelector('#fName').classList.toggle('invalid', badName);
-      bodyEl.querySelector('#fUrl').classList.toggle('invalid', badUrl);
-      if (badName) bodyEl.querySelector('#edName').focus();
-      else if (badUrl) bodyEl.querySelector('#edUrl').focus();
-      return !badName && !badUrl;
+      const badModel = payload.extra.apiFormat === 'openai' && !payload.extra.modelId;
+      pick('#fName').classList.toggle('invalid', badName);
+      pick('#fUrl').classList.toggle('invalid', badUrl);
+      pick('#fModelId').classList.toggle('invalid', badModel);
+      if (badName) nameEl.focus();
+      else if (badUrl) urlEl.focus();
+      else if (badModel) modelIdEl.focus();
+      return !badName && !badUrl && !badModel;
     }
 
     m.el.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
+    m.el.querySelector('[data-act="reset"]').addEventListener('click', () => {
+      m.close();
+      openEditor(isEdit ? item : null);
+    });
 
     testBtn.addEventListener('click', async () => {
       const payload = collect();
@@ -703,7 +1260,11 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         if (res.queued) await refreshPending();
         return;
       }
-      if (String(selectedId) === String(item.id)) { selectedId = null; invokeResult.classList.add('hidden'); }
+      if (String(selectedId) === String(item.id)) {
+        selectedId = null;
+        invokeResult.classList.add('hidden');
+        snippet.textContent = '// 先在左侧选择一个配置生成示例';
+      }
       App.toast('配置已删除', 'success');
       load();
       return;

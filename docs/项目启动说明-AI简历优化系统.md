@@ -1,10 +1,11 @@
 # AI 简历优化系统 · 项目启动说明
 
-> 版本：v1.3　日期：2026-11-22
+> 版本：v1.4　日期：2026-11-22
 > 适用对象：首次在本机部署/演示的同学、答辩评委、后续接手开发的同学
-> 对应代码版本：开发文档 v2.5（需求 v0.8、数据字典 v1.3）
+> 对应代码版本：开发文档 v2.6（需求 v0.8、数据字典 v1.4）
 > 本文所有命令与环境版本均在本机实测，非示例值。
 > v2.5 增量：前端新增 WebGL 动态玻璃花园背景与右下角「玻璃效果」调节器；部署仍只需 JDK 17 + Maven + MySQL，浏览器需支持 WebGL2（不支持时自动降级为静态背景，业务不受影响）。
+> v2.6 增量：学生端「添加自定义 API」新增 API 格式、完整 URL、模型 ID、展示名称、API 密钥、模型系列、上下文窗口、工具轮数与图片输入；`user_api_config` 增加 `extra_json`，旧库执行 `migration-v2.6-custom-api-model.sql` 或由应用启动自动补列。
 
 ---
 
@@ -56,7 +57,7 @@ MYSQL="C:/Program Files/MySQL/MySQL Server 5.5/bin/mysql.exe"
 "$MYSQL" -uroot -p -e "use ai_resume; show tables;"
 ```
 
-**关于五个迁移脚本**：`migration-v1.6-db-review.sql`、`migration-v1.7-auth-token.sql`、`migration-v1.8-ai-settings.sql`、`migration-v1.9-ai-vendor.sql`、`migration-v2.0-custom-api.sql` 只用于**升级旧库**。`schema.sql` 已包含全部新表与新约束，全新初始化时**不需要**执行迁移脚本。v1.9 脚本用于补齐 `sys_config` 表（存储 AI 厂商 / 地址 / 加密密钥 / 模型），v2.0 脚本用于补齐 `user_api_config` 表（学生自定义 API 配置），脚本本身均幂等，可重复执行。
+**关于六个迁移脚本**：`migration-v1.6-db-review.sql`、`migration-v1.7-auth-token.sql`、`migration-v1.8-ai-settings.sql`、`migration-v1.9-ai-vendor.sql`、`migration-v2.0-custom-api.sql`、`migration-v2.6-custom-api-model.sql` 只用于**升级旧库**。`schema.sql` 已包含全部新表与新约束，全新初始化时**不需要**执行迁移脚本。v1.9 脚本用于补齐 `sys_config` 表（存储 AI 厂商 / 地址 / 加密密钥 / 模型），v2.0 脚本用于补齐 `user_api_config` 表（学生自定义 API 配置），v2.6 脚本为 `user_api_config` 增加 `extra_json`（模型 API 扩展），脚本本身均幂等，可重复执行。
 
 > 应用启动时会自动 `CREATE TABLE IF NOT EXISTS auth_token / sys_config / user_api_config`，因此即使漏跑迁移，服务也能启动；但仍建议按上述顺序初始化，避免后续排查困扰。
 
@@ -320,10 +321,10 @@ java -jar target/ai-resume-server-1.0.0.jar --server.port=8080 --spring.profiles
 ### 8.2 配置步骤
 
 1. 点「新建 API」打开配置弹窗。
-2. **基本信息**：填写 API 名称（必填）、选择请求方法、填写请求地址（必填），可选填分组与标签。
-3. **请求头**：点「添加请求头」，逐行填写名称与值，可单独启用 / 停用。
-4. **查询参数**：点「添加参数」，填写参数名、类型、当前值、默认值，可单独启用 / 停用。
-5. **请求体**：按目标接口要求选择「无请求体 / JSON / 表单 / 纯文本」，再填写内容。
+2. **模型与地址**：选择 API 格式（默认 OpenAI Chat Completions）；填写配置名称（必填）、请求地址（必填）；OpenAI 格式可勾选「完整 URL」，否则系统自动补 `/chat/completions`。
+3. **模型信息**：填写模型 ID（OpenAI 格式必填），或点「侦测模型」用当前地址与密钥获取模型列表后选择；可填模型展示名称（≤64 字）、API 密钥（可选，保存后加密为敏感请求头）；展开「高级配置」可选择模型系列、填写上下文窗口 / 工具调用轮数 / 是否支持图片。
+4. **请求细节**：按需调整请求方法、超时、重试、分组与标签；OpenAI 格式固定 POST + JSON。
+5. **请求头 / 查询参数 / 请求体**：点「添加」逐行维护；OpenAI 格式可点「生成模型请求体」套用 `{model,messages,temperature}` 模板。
 6. **测试请求**：点弹窗底部「测试请求」，不保存即可发起真实请求，结果直接显示在弹窗内。
 7. **保存配置**：确认返回无误后点「保存配置」，列表立即出现，可再次调用。
 
@@ -335,8 +336,17 @@ java -jar target/ai-resume-server-1.0.0.jar --server.port=8080 --spring.profiles
 
 | 字段 | 类型 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- | --- |
-| API 名称 | 字符串 | 是 | — | 1~60 字；同一学生下不能重名 |
-| 请求方法 | 枚举 | 是 | GET | GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS |
+| 配置名称 | 字符串 | 是 | — | 1~60 字；同一学生下不能重名 |
+| API 格式 | 枚举 | 是 | 新建默认 OpenAI | `openai`（Chat Completions）/ `generic`（通用 HTTP） |
+| 完整 URL | 布尔 | 否 | 否 | 仅 OpenAI 格式；否则自动在地址末尾补 `/chat/completions` |
+| 模型 ID | 字符串 | OpenAI 是 / 通用否 | 空 | ≤100 字；用于请求体模板与列表展示 |
+| 模型展示名称 | 字符串 | 否 | 空 | ≤64 字；列表优先展示，不参与请求 |
+| API 密钥 | 字符串 | 否 | 空 | 按模型系列保存为 `Authorization` / `x-api-key` / `x-goog-api-key` 加密请求头；编辑留空沿用 |
+| 模型系列 | 枚举 | 否 | default | default/openai/anthropic/gemini/deepseek/qwen/zhipu/kimi/custom，用于推荐能力值 |
+| 上下文窗口（输入/输出） | 整数 | 否 | 空 | 支持 `128k` / `1M` 简写；作为模型能力记录，不改变请求 |
+| 工具调用轮数 | 整数 | 否 | OpenAI 500 / 其它 0 | 0~1000；能力记录，不参与请求重试 |
+| 支持图片输入 | 布尔 | 否 | 否 | 能力记录；OpenAI 格式可在 messages 中使用 image_url |
+| 请求方法 | 枚举 | 是 | GET / OpenAI 固定 POST | GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS |
 | 请求地址 | 字符串 | 是 | — | 必须以 `http://` 或 `https://` 开头，含主机名，不含空格，最长 500 字符 |
 | 分组 | 字符串 | 否 | 默认分组 | 最长 40 字，用于列表筛选；输入框支持选择已有分组 |
 | 标签 | 字符串数组 | 否 | 空 | 逗号分隔（中英文逗号均可）；最多 10 个，单个最长 20 字，总长 ≤200 |
@@ -345,10 +355,12 @@ java -jar target/ai-resume-server-1.0.0.jar --server.port=8080 --spring.profiles
 | 启用 | 布尔 | 否 | 是 | 停用后仍可编辑与测试，但 `invoke` 会被拒绝 |
 | 请求头 | 数组 | 否 | 空 | 最多 20 个；名称仅允许字母、数字、连字符（≤40），值 ≤500 且不能换行 |
 | 查询参数 | 数组 | 否 | 空 | 最多 30 个；参数名 ≤60，仅允许字母、数字、下划线、点、中划线 |
-| 请求体类型 | 枚举 | 否 | 无 | `none` / `json` / `form` / `text` |
+| 请求体类型 | 枚举 | 否 | 无 / OpenAI 固定 JSON | `none` / `json` / `form` / `text` |
 | 请求体内容 | 字符串 | 否 | 空 | 最长 20000 字；`none` 时不发送 |
 
 请求头与查询参数的每一行都带「启用」开关，停用的项不会拼进真实请求，便于临时对比排查。
+
+**侦测模型**：填入请求地址与 API 密钥后，点「侦测模型」（或让地址/密钥输入框失焦）会请求网关 `/models`，列出可用模型；选择后自动填入模型 ID、模型系列、上下文窗口与图片支持。地址末尾是 `/chat/completions` 时会自动替换为 `/models`；编辑已保存配置且密钥留空时使用库内已加密的密钥。侦测过程不保存任何配置或密钥。
 
 ### 8.4 参数类型与默认值
 
@@ -445,7 +457,8 @@ const same = await Api.Custom.invokeByName('简历解析接口');
 - **超时**：连接超时固定 5 秒；读取超时按配置的 `timeoutMs`（1000~60000 毫秒）。
 - **重试**：仅对网络异常、`429` 与 `5xx` 重试，最多 3 次，间隔 200 / 400 / 600 毫秒；`4xx` 不重试，避免重复提交。前端请求层在代理请求本身超时或断网时还会自动再试 1 次。
 - **响应截断**：最多读取并展示 64KB，超出部分丢弃并在结果里标记。
-- **敏感信息**：`Authorization`、`api-key`、`Cookie` 等请求/响应头在结果中自动掩码，只显示前 4 位与后 4 位；配置列表与编辑弹窗同样只显示掩码。
+- **敏感信息**：`Authorization`、`api-key`、`x-goog-api-key`、`Cookie` 等请求/响应头在结果中自动掩码，只显示前 4 位与后 4 位；配置列表与编辑弹窗同样只显示掩码。
+- **模型侦测**：仅支持 `http/https`；使用页面当前密钥（或编辑时库内密钥）临时请求 `/models`，15 秒超时，不重试、不落库；返回非 JSON、缺少 `data` 数组或列表为空都会给出中文提示。
 
 ### 8.10 数据存储与升级
 
@@ -456,12 +469,13 @@ const same = await Api.Custom.invokeByName('简历解析接口');
 | `user_id` | 归属学生，外键关联 `sys_user`，删除用户时级联删除 |
 | `name` / `method` / `url` | 名称、请求方法、请求地址 |
 | `headers_json` / `params_json` | 请求头、查询参数（JSON 数组）；请求头的值以 `enc:v1:` 密文保存 |
+| `extra_json` | 模型 API 扩展（JSON 对象）：API 格式、完整 URL、模型 ID、展示名称、模型系列、上下文窗口、工具轮数、图片输入；旧配置为 NULL 时按通用 HTTP 处理 |
 | `body_type` / `body_json` | 请求体类型与内容 |
 | `group_name` / `tags` | 分组、逗号分隔的标签 |
 | `timeout_ms` / `retries` / `enabled` | 超时、重试、启用状态 |
 | `created_at` / `updated_at` | 创建与更新时间 |
 
-升级旧库执行 `db/migration-v2.0-custom-api.sql`（幂等）；不执行也能启动，因为应用会 `CREATE TABLE IF NOT EXISTS` 自动补建。
+升级旧库执行 `db/migration-v2.0-custom-api.sql` 与 `db/migration-v2.6-custom-api-model.sql`（均幂等）；不执行也能启动，因为应用会 `CREATE TABLE IF NOT EXISTS` 自动补建，并在启动时检查/补充 `extra_json` 列。
 
 **请求头加密（v2.1）**
 
@@ -667,10 +681,10 @@ DELETE FROM sys_user WHERE account LIKE 'e2e%';
 软件实训课设/
 ├─ README.md                          入口索引（启动三步、账号、文档导航）
 ├─ docs/
-│  ├─ 项目启动说明-AI简历优化系统.md      ← 本文（v1.3）
+│  ├─ 项目启动说明-AI简历优化系统.md      ← 本文（v1.4）
 │  ├─ 需求分析说明书-AI简历优化系统.md    v0.8
-│  ├─ 项目开发文档-AI简历优化系统.md      v2.5（进度/架构/接口/测试）
-│  ├─ 数据库设计说明-AI简历优化系统.md    v1.3（数据字典；11 张表）
+│  ├─ 项目开发文档-AI简历优化系统.md      v2.6（进度/架构/接口/测试）
+│  ├─ 数据库设计说明-AI简历优化系统.md    v1.4（数据字典；11 张表）
 │  ├─ 数据库设计审查报告-AI简历优化系统.md（DR-001~010 与复核记录）
 │  ├─ 模型评测报告-AI简历优化系统.md      v1.0（一致性/质量/多模型对比）
 │  ├─ AI简历优化系统-答辩说明文档.md      答辩讲解稿与演示流程
@@ -678,7 +692,7 @@ DELETE FROM sys_user WHERE account LIKE 'e2e%';
 ├─ AI简历优化系统-答辩PPT.pptx          答辩 PPT（成品）
 ├─ AI简历优化系统-答辩PPT/              PPT 源工程（slidep，路径已固化勿移动）
 ├─ ai-resume-system/
-│  ├─ db/           schema.sql、data.sql、5 个迁移脚本
+│  ├─ db/           schema.sql、data.sql、6 个迁移脚本（v1.6~v2.6）
 │  └─ server/       Spring Boot 工程
 │      ├─ src/main/resources/static/  运行版前端（styles.css、app.js、glass-bg.js、vendor/three r180、assets/）
 │      └─ scripts/  e2e / Mock / 真实 AI / 评测 / 走查脚本 + fixtures 素材
@@ -703,5 +717,8 @@ DELETE FROM sys_user WHERE account LIKE 'e2e%';
 | 管理端「AI 模型设置」 | 厂商下拉显示 11 项，切换后自动带出默认地址/模型，密钥显示掩码 |
 | `mvn test`（v1.9 五个测试类） | 单元 29 + 集成 7 全部通过 |
 | 学生端「API 控制台」 | 新建 / 测试 / 保存 / 复制 / 删除正常，测试结果含状态码与耗时 |
+| 学生端「新建 API」模型配置 | 可见 API 格式、完整 URL、模型 ID、展示名称、API 密钥与高级配置；OpenAI 格式自动补 `/chat/completions`，保存后密钥显示掩码 |
+| 学生端「侦测模型」 | 填地址与密钥后能列出网关模型；选择后自动填模型 ID、系列、上下文窗口与图片能力 |
 | `mvn test`（v2.0/v2.1 三个测试类） | 单元 27 + 集成 10 全部通过 |
+| `mvn test`（自定义 API 单测） | 配置服务 + 调用器 **35/35** 通过（含 8 项模型扩展与侦测用例） |
 | 重启服务后用旧会话刷新页面 | 仍是登录状态（Token 已持久化） |

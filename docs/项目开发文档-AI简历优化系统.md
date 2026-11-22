@@ -1,14 +1,15 @@
 # AI 简历优化系统 · 项目开发文档
 
-> 版本：v2.5（前端玻璃视觉层）　日期：2026-11-22
+> 版本：v2.6（自定义 API 模型配置）　日期：2026-11-22
 > 说明：本文档实时记录开发进度、任务状态、技术问题与解决方案，与代码实际状态保持一致。
 > 部署与启动：见《项目启动说明-AI简历优化系统.md》（环境要求、导库、启动命令、账号、AI 厂商配置、自定义 API 指引、前端玻璃视觉层、验证命令与 FAQ）。
-> 需求基线：《需求分析说明书-AI简历优化系统.md》v0.8；数据基线：ai-resume-system/db/schema.sql + data.sql + migration-v1.6/v1.7/v1.8/v1.9/v2.0。
+> 需求基线：《需求分析说明书-AI简历优化系统.md》v0.8；数据基线：ai-resume-system/db/schema.sql + data.sql + migration-v1.6/v1.7/v1.8/v1.9/v2.0/v2.6。
 > **当前状态：需求范围内功能全部完成（含 v2.0 扩展项）；业务回归 e2e 155/155（v2.4 实测；v2.5 仅改前端视觉层、未重跑业务 e2e）、单元 56/56、集成 17/17；AI 厂商可在管理端切换；学生可把任意 HTTP 接口配成可复用自定义 API，服务端代发并统一处理超时/重试/截断/脱敏，请求头值 AES-256-GCM 加密存储。**
 > **v2.2（2026-11-17）**：按全项目审查结论修复 OCR / 导入链路 8 个缺陷（P51~P58），新增 `ResumeImportServiceTest`、`ResumeOcrServiceTest` 共 16 项单元测试（本机 JDK 17 直编运行 16/16 通过）。上述 e2e / 集成数字为 v2.1 结果，v2.2 新增的 2 项 e2e 用例需在具备 MySQL 与 AI 密钥的环境重跑确认。
 > **v2.3（2026-11-17）**：新增 FR-RESUME-06（简历删除 / 批量删除、Markdown 与纯文本导出）与 FR-USER-03（修改密码，改后吊销其余会话）；新增 `ResumeServiceTest` 9 项、`AuthControllerPasswordTest` 5 项单元测试（与 v2.2 合计 **30 项，本机直跑 30/30 通过**）；e2e 新增 13 项用例（待具备 MySQL 的环境执行确认）。
 > **v2.4（2026-11-18）**：环境重置后的一键启动修复，属部署链路问题，不改业务逻辑。（1）`启动系统.bat` 改为**自动探测** JDK 17+ / Maven / MySQL 客户端，不再依赖 `ai-key.local.bat` 中写死的工具链路径（该路径随环境重置失效曾导致脚本在第一步退出）；（2）批处理改为 **GBK 编码 + `chcp 936`**——UTF-8 批处理在 cmd 下会因子节/字符偏移错位把 `echo` 行当命令执行（实测报 `'学生端：http:' is not recognized`）；（3）`timeout`/`choice` 改为调用 `%SystemRoot%\System32\` 原生程序，避免 PATH 中存在 Git 版 coreutils 时被劫持；（4）应用 JVM 追加 `--logging.charset.console=GBK`，解决控制台中文日志乱码（不修改应用默认字符集）；（5）`GlobalExceptionHandler` 新增 `HttpRequestMethodNotSupportedException` → **405**、`NoResourceFoundException` → **404**，不再兜底成 500/200。回归实测 e2e **155/155 通过**。
 > **v2.5（2026-11-22）**：前端视觉层复刻 `github.com/Johnlzx/glass-garden` 效果并补齐可调能力，**仅改 `static/`，后端接口、数据库结构与部署进程均无变化**。动态背景使用 three.js r180（`static/vendor/` 静态引入）全屏着色器，移除画布上的纸色遮罩；玻璃表面统一为可调 CSS 变量（不透明度 52% / 模糊 9px / 饱和 148%），新增右下角浮动「玻璃效果」面板（3 个滑杆 + 恢复默认 + `localStorage` 持久化），全部 13 个页面生效；鼠标跟随光照压暗至 55%，WebGL 不可用或「减少动态效果」时按静态背景降级。
+> **v2.6（2026-11-22）**：学生端「添加自定义 API」按 Trae 自定义模型对话框完善——新增 API 格式、完整 URL、模型 ID、模型展示名称、API 密钥、模型系列、上下文窗口（输入/输出）、工具调用轮数、支持图片输入；`user_api_config` 新增 `extra_json` 持久化模型扩展（`migration-v2.6-custom-api-model.sql`，应用启动自动补列）；OpenAI 格式自动补 `/chat/completions` 并按模型系列把 API 密钥保存为加密敏感请求头；新增 8 项单元测试（自定义 API 相关 **35/35** 通过），页面完成保存/回显/删除端到端走查。**REST 接口与既有字段保持兼容，旧配置默认按通用 HTTP 处理。**
 
 ## 0. 阶段 v2.0 / v2.1：自定义 API（已完成）
 
@@ -334,6 +335,7 @@ sequenceDiagram
 | GET/POST/PUT/DELETE | /api/user-apis[/{id}] | **v2.0 新增**：配置详情/新建/更新/删除；名称同账号唯一，越权返回「无权访问该配置」 |
 | POST | /api/user-apis/{id}/duplicate | **v2.0 新增**：复制配置，名称自动追加「副本」并编号 |
 | POST | /api/user-apis/test | **v2.0 新增**：按当前表单直接发请求（不落库） |
+| POST | /api/user-apis/discover-models | **v2.6 新增**：用当前地址与 API 密钥临时请求网关 `/models`，返回模型列表与推断的系列/上下文/图片能力；不落库 |
 | POST | /api/user-apis/{id}/invoke | **v2.0 新增**：调用已保存配置，body 可传 `params/headers/body` 覆盖项 |
 
 **AI 模式失败语义（BR-ANALYSIS-03/04/05/06）**
@@ -596,6 +598,7 @@ CREATE TABLE IF NOT EXISTS sys_config (
 | `method` | enum | GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS，默认 GET |
 | `url` | string | 必填，`http://`/`https://` 开头、含 host、不含空白、≤500 字 |
 | `headers` | array | ≤20 行，每行 `{name,value,enabled,keep?}`；名称 `[A-Za-z0-9-]{1,40}`；值 ≤500 且不含换行；**值以 AES-256-GCM 密文落库**；`host/content-length/connection/expect/upgrade/transfer-encoding` 拒绝 |
+| `extra` | object | v2.6 模型扩展，可省略；字段与默认值见 3.9；OpenAI 格式要求 `modelId` |
 | `params` | array | ≤30 行，每行 `{name,type,value,defaultValue,enabled,description}`；`type ∈ string/number/boolean/array/object`，按类型校验取值 |
 | `bodyType` / `body` | enum/string | `none/json/form/text`；JSON 需可解析，form 按 `key=value` 逐行转 URL 编码，正文 ≤20000 字 |
 | `group` / `tags` | string/array | 分组 ≤40 字（空→默认分组）；标签 ≤10 个、单个 ≤20 字、总长 ≤200，逗号分隔去重 |
@@ -657,6 +660,29 @@ CREATE TABLE IF NOT EXISTS sys_config (
 - 偏好按「浏览器 + 站点来源」隔离，不随账号同步，也不会上传服务端；清理站点数据或点击「恢复默认」均可回到默认。
 - 调节器不暴露全局 API；`window.App` 的既有方法与签名不变。背景模块 `glass-bg.js` 无公开接口，只通过 DOM 类名 `.glass-garden-bg` / `.glass-garden-canvas` 与样式协作。
 - 兼容旧版本：若浏览器里残留旧版调节项，加载时会按上表重新收敛，不会因字段缺失导致脚本异常。
+
+### 3.9 模型扩展字段（v2.6）
+
+`extra` 可省略；旧配置或未传时按 `apiFormat=generic` 处理，URL、方法、请求体行为与 v2.5 完全一致。
+
+| 字段 | 类型 | 默认 | 取值/约束 | 作用 |
+| --- | --- | --- | --- | --- |
+| `apiFormat` | enum | `generic`（新页面默认 `openai`） | `openai` / `generic` | `openai` 固定 POST + JSON，并自动补 `/chat/completions` |
+| `fullUrl` | bool | `false` | — | `true` 时使用完整地址；`false` 且 OpenAI 格式时自动补路径 |
+| `modelId` | string | `""` | ≤100 字；OpenAI 格式必填 | 模型 ID；用于生成请求体模板与列表展示 |
+| `displayName` | string | `""` | ≤64 字 | 模型展示名称；列表优先展示，不参与请求 |
+| `modelSeries` | enum | `default` | default/openai/anthropic/gemini/deepseek/qwen/zhipu/kimi/custom | 记录系列；页面用于推荐上下文窗口、图片能力与认证头名 |
+| `contextTokens` | int | `0` | 0~10,000,000；支持 `128k` / `1M` 简写 | 上下文窗口输入 Token（能力记录，不改变请求） |
+| `maxOutputTokens` | int | `0` | 0~1,000,000；支持 `4k` 简写 | 输出 Token（能力记录，不改变请求） |
+| `toolRounds` | int | OpenAI 500 / 其它 0 | 0~1000 | 工具调用轮数（能力记录，不参与请求重试） |
+| `supportsImage` | bool | `false` | — | 是否支持图片输入（能力记录） |
+
+- **URL 规则**：`apiFormat=openai` 且 `fullUrl=false` 时，服务端在调用前把 `/chat/completions` 补到地址末尾（先去尾部斜杠；已含该路径不重复补）。`fullUrl=true` 或 `generic` 时原样使用。
+- **API 密钥**：页面上的「API 密钥」不写入 `extra`，而是按 `modelSeries` 转成 `Authorization: Bearer ...`（openai/deepseek/qwen/zhipu/kimi/custom）或 `x-api-key`（Anthropic）、`x-goog-api-key`（Gemini）请求头；沿用 v2.1 的 AES-256-GCM 加密落库与掩码回显，编辑时留空表示沿用原值。
+- **请求体**：OpenAI 格式页面默认生成 `{model,messages,temperature}` JSON 模板，可手动修改；模板中的「在此填写模型 ID」会在模型 ID 变化、保存、测试与后端调用时自动替换为真实模型 ID，避免把占位符发给网关。服务端只校验 JSON 合法性，不强制字段。
+- **存储**：新增 `user_api_config.extra_json`（TEXT，可空），服务端统一序列化为 JSON；旧库由启动自愈补列，或执行 `migration-v2.6-custom-api-model.sql`。
+- **列表搜索**：名称/地址/标签之外，`extra_json` 也参与 `q` 模糊匹配，可按模型 ID 或展示名称搜索。
+- **模型侦测**：页面「侦测模型」按钮（URL/密钥失焦时也会自动尝试）调用 `POST /api/user-apis/discover-models`；后端把地址转换为 `/models`（`/chat/completions` 自动替换），用当前密钥临时请求，返回 `id/ownedBy/contextTokens/maxOutputTokens/supportsImage/series`。编辑已保存配置且密钥留空时使用库内解密后的密钥；侦测过程不保存任何配置或密钥。选择模型后自动填入模型 ID、模型系列、上下文窗口与图片能力。
 
 ## 4. 技术问题与解决方案记录
 
@@ -725,6 +751,7 @@ CREATE TABLE IF NOT EXISTS sys_config (
 | P61 | 玻璃模糊 18px、白色填充 72%，背景完全糊成一片，用户无法看到后面的绿色花园 | 令牌下调为模糊 9px / 填充 52%（派生 strong/soft），并提供右下角调节器实时调整透明度、模糊与饱和度 | ✅ 已解决（v2.5） |
 | P62 | 鼠标跟随光照把柔光箱高光固定在指针下，悬浮时整页明显过亮，甚至盖住卡片文字 | 指针激活时 `uLightPower` 目标值降为默认的 55%（0.78→约 0.43），按 6/s 平滑过渡；移出窗口恢复原亮度 | ✅ 已解决（v2.5） |
 | P63 | `prefers-reduced-motion` 直接 `display:none` 隐藏背景，且低配机/远程桌面无 WebGL2 时背景消失 | 减少动态时冻结 `uTime` 但仍渲染静止画面；WebGL 初始化失败时移除动态层，保留静态花园图，业务不受影响 | ✅ 已解决（v2.5） |
+| P64 | 自动生成的模型请求体带占位符「在此填写模型 ID」，填写模型 ID 后请求体未同步，网关返回 `model [在此填写模型 ID] service info not found` | 前端监听模型 ID 输入，仅当请求体 `model` 仍为占位符或旧模型 ID 时同步；保存/测试前兜底替换；后端 `buildRequest` 对旧配置与覆盖请求体同样替换，缺失模型 ID 时给出明确中文错误 | ✅ 已解决（v2.6） |
 
 ## 5. 测试记录（2026-10-25 ~ 2026-11-22）
 
@@ -847,6 +874,30 @@ CREATE TABLE IF NOT EXISTS sys_config (
 
 **说明**：本次是纯前端视觉层变更，未新增自动化单元测试；业务回归仍以既有 e2e **155/155**（v2.4 实测；v2.5 未改业务逻辑）、单元 **56/56**、集成 **17/17** 为基线。修改 `static/` 后必须按第 7 章重新编译并重启，浏览器硬刷新后生效。
 
+### 5.9 v2.6 自定义 API 模型配置测试（2026-11-22）
+
+**单元测试**：`mvn test "-Dtest=UserApiConfigServiceTest,UserApiInvokeServiceTest" "-DfailIfNoTests=false"` → **35/35 通过**（配置服务 28 + 调用器 7）。
+
+新增 8 项模型扩展用例：
+
+- OpenAI 格式自动补 `/chat/completions`；
+- 请求体占位符「在此填写模型 ID」自动替换为真实模型 ID；
+- 侦测 `/models`：地址转换、密钥头、系列与图片能力推断；
+- 完整 URL 与通用格式保持原地址；
+- OpenAI 格式缺少模型 ID 被拒绝；
+- `extra` 扩展落库并在回显中返回；
+- `128k` / `1M` / `4k` Token 简写解析，非法值被拒绝；
+- 旧配置没有 `extra` 时按通用格式回显默认值。
+
+**页面端到端走查**（本机 MySQL + 8080 后端）：
+
+1. 学生登录 → API 控制台 → 新建 API，按 Trae 风格填写配置名称、OpenAI 格式、地址、模型 ID、展示名称、API 密钥、模型系列、上下文窗口与图片支持；
+2. 保存后列表显示「展示名称 + 配置名称 + 模型 ID + 系列」，请求列显示 POST 与原始地址；
+3. 重新编辑时模型 ID、展示名称、系列、Token、图片支持全部回显；API 密钥与请求头均显示掩码占位「已加密：Bear****7890（留空保持不变）」；
+4. 删除后列表与右侧详情恢复，刷新后无残留。
+
+**说明**：本次未重跑全量 e2e / 集成测试；既有 155/155 业务基线不受影响（新增字段可空、旧配置默认 generic）。
+
 ## 6. 待处理事项（下次开发入口）
 
 - [x] 模型效果评测：`model_eval.py` 已产出评分一致性、建议质量、多模型对比基线，见 5.5 与《模型评测报告》。
@@ -864,6 +915,7 @@ CREATE TABLE IF NOT EXISTS sys_config (
 - [x] 学生端自定义 API（v2.0，EXT-API-01~05）：配置 CRUD + 在线测试 + 服务端代发调用 + 控制台页面 + 前端离线兜底；e2e 新增 39 项、单元/集成 37 项、走查扩至 12 页并新增截图 09。
 - [x] 请求头值加密（v2.1，EXT-API-06）：`enc:v1:` 密文落库、敏感头掩码回显、`keep` 沿用、历史明文启动迁移；实测库内无明文，编辑保存后调用仍能带原凭据。
 - [x] 前端玻璃视觉层（v2.5，VIS-01~05）：按 `glass-garden` 原仓库着色器复刻全屏 WebGL 背景，移除纸色遮罩；玻璃令牌统一并可调；全部 13 页右下角调节器（3 滑杆 + 恢复默认 + 本地持久化）；鼠标跟随光照压暗 55%；WebGL/减少动态场景降级。
+- [x] 自定义 API 模型配置（v2.6）：API 格式 / 完整 URL / 模型 ID / 展示名称 / API 密钥 / 模型系列 / 上下文窗口 / 工具轮数 / 图片输入；`extra_json` 落库与启动自愈补列；OpenAI 自动补 `/chat/completions`；API 密钥映射加密敏感头；单元 35/35、页面保存/回显/删除走查通过。
 - [ ] 可选后续增强（不阻塞当前版本）：
   - 将原仓库的 4 种材质预设（夹丝 / 磨砂 / 条纹 / 清透）与浮雕、扩散参数接入浮动面板；
   - 若需要跨设备同步视觉偏好，再评估是否新增用户级主题配置接口（当前明确不做，避免污染业务接口）。
@@ -884,7 +936,8 @@ cd ai-resume-system/db
 "C:/Program Files/MySQL/MySQL Server 5.5/bin/mysql.exe" -uroot -p --default-character-set=utf8mb4 < schema.sql
 "C:/Program Files/MySQL/MySQL Server 5.5/bin/mysql.exe" -uroot -p --default-character-set=utf8mb4 ai_resume < data.sql
 # 已有库升级（按版本顺序各执行一次）：migration-v1.6-db-review.sql → migration-v1.7-auth-token.sql
-#   → migration-v1.8-ai-settings.sql → migration-v1.9-ai-vendor.sql → migration-v2.0-custom-api.sql（均幂等，全新库无需执行）
+#   → migration-v1.8-ai-settings.sql → migration-v1.9-ai-vendor.sql → migration-v2.0-custom-api.sql
+#   → migration-v2.6-custom-api-model.sql（均幂等，全新库无需执行）
 
 # 2) 启动后端（同时托管前端页面）
 cd ai-resume-system/server
@@ -921,7 +974,7 @@ cd ai-resume-system/server && mvn -q -DskipTests compile
 代码结构：
 ```text
 ai-resume-system/
-  db/                    schema.sql、data.sql、migration-v1.6-db-review.sql、migration-v1.7-auth-token.sql、migration-v1.8-ai-settings.sql、migration-v1.9-ai-vendor.sql、migration-v2.0-custom-api.sql
+  db/                    schema.sql、data.sql、migration-v1.6-db-review.sql、migration-v1.7-auth-token.sql、migration-v1.8-ai-settings.sql、migration-v1.9-ai-vendor.sql、migration-v2.0-custom-api.sql、migration-v2.6-custom-api-model.sql
   server/
     pom.xml              Spring Boot 3.5.7 / release 17 / mysql-connector 5.1.49 / pdfbox 2.0.30 / poi-scratchpad 5.2.5
     src/main/resources/
@@ -937,7 +990,7 @@ ai-resume-system/
         assets/glass-garden-bg.jpg         登录页左栏背景图
         index.html                         登录 / 注册页（加载同一套玻璃令牌与调节器）
         student/compare.html               多简历对比页（FR-JOB-03）
-        student/api-console.html           自定义 API 控制台（v2.0：列表/筛选/弹窗/测试/调用/代码示例）
+        student/api-console.html           自定义 API 控制台（v2.0：列表/筛选/弹窗/测试/调用/代码示例；v2.6：模型格式/模型 ID/API 密钥/上下文窗口）
         admin/dashboard.html               概览 + 质量看板 + AI 模型设置（厂商下拉/地址/密钥/模型，FR-STAT-02/FR-ADMIN-03）
     src/main/java/cn/course/airesume/
       auth/ config/ common/ user/ resume/ job/ analysis/ admin/ customapi/
@@ -990,18 +1043,19 @@ ai-resume-system/
 - 文件导入与简历对比均为即时计算：不保存原始文件、不写入对比记录；导入结果需学生在表单确认后才会入库。
 - 走查截图 05/06 使用的导入样例由 `browser_check.js` 自动生成于系统临时目录，不进入仓库。
 - AI 密钥来源（v1.9）：优先取管理端「AI 模型设置」保存的加密密钥（`sys_config.ai.api-key-enc`），其次 `AI_API_KEY` 环境变量，再次配置文件；`application-ai.yml`、脚本与文档均不保存明文密钥。
-- 数据库迁移脚本只执行一次（按 v1.6 → v1.9 顺序）；`schema.sql` 含触发器，必须通过 mysql 客户端整体执行（`DELIMITER` 生效）。
+- 数据库迁移脚本只执行一次（按 v1.6 → v1.7 → v1.8 → v1.9 → v2.0 → v2.6 顺序）；`schema.sql` 含触发器，必须通过 mysql 客户端整体执行（`DELIMITER` 生效）。
 - 数据库字段/约束/枚举映射见《数据库设计说明-AI简历优化系统.md》。
 
-### 7.2 文档一致性校验（v2.5）
+### 7.2 文档一致性校验（v2.5 / v2.6）
 
 | 校验项 | 结果 |
 | --- | --- |
-| 版本链 | 开发文档 v2.5 ↔ 启动说明 v1.3 ↔ README 中的版本引用（开发文档 v2.5 / 数据库 v1.3）一致 |
-| 关键数值 | `--glass-alpha/.52`、`--glass-blur/9px`、`--glass-sat/148%`、面板范围 15~85 / 0~30 / 100~220、`POINTER_LIGHT_SCALE/0.55`、`pixelRatio/1.75` 与代码逐项一致 |
-| 结构完整性 | 开发文档 1.1~1.6、3.8、5.8、P59~P63 与启动说明 6.6、9.5、Q21~Q25 均已落地，交叉引用（1.4、3.8、5.8、6.6、第 7 章）有效 |
-| 过时描述 | 已移除「背景遮罩」旧调节项与 4 滑杆描述；历史 136/136 已标注为阶段口径，当前基线统一为 v2.4 实测 155/155 |
-| 接口与数据 | 明确记录 v2.5 未新增/修改 REST 接口、数据库表、迁移脚本或服务端配置；新增契约仅为 CSS 变量与 `localStorage` |
+| 版本链 | 开发文档 v2.6 ↔ 启动说明 v1.4 ↔ 数据库设计说明 v1.4 ↔ README 中的版本引用一致 |
+| 玻璃数值 | `--glass-alpha/.52`、`--glass-blur/9px`、`--glass-sat/148%`、面板范围 15~85 / 0~30 / 100~220、`POINTER_LIGHT_SCALE/0.55`、`pixelRatio/1.75` 与代码逐项一致 |
+| 模型扩展 | `extra` 9 个字段、默认值、OpenAI 必填 `modelId`、URL 补 `/chat/completions`、API 密钥映射三种敏感头与 `extra_json` 迁移，均与代码和数据库脚本一致 |
+| 结构完整性 | 开发文档 1.1~1.6、3.8~3.9、5.8~5.9、P59~P63 与启动说明 6.6、8.3、8.10、9.5、Q21~Q25 均已落地，交叉引用有效 |
+| 过时描述 | 已移除「背景遮罩」旧调节项与 4 滑杆描述；历史 136/136 已标注为阶段口径，当前基线统一为 v2.4 实测 155/155；v2.6 新增字段保持向后兼容 |
+| 接口与数据 | v2.5 未改 REST/数据库；v2.6 仅新增可空 `extra_json` 列与 `extra` 可选字段，既有接口与旧配置行为不变 |
 | Markdown 格式 | 表格列数与代码围栏通过脚本检查；表格内转义竖线写法符合 Markdown 规范 |
 
 ## 8. 变更记录
@@ -1024,3 +1078,4 @@ ai-resume-system/
 | 2026-11-17 | **v2.3**：新增 FR-RESUME-06 简历删除（单份 / 批量 ≤50）与导出（Markdown、纯文本），删除前先清 `analysis_task` 以满足 RESTRICT 外键，删除语句带 `user_id` 防越权；新增 FR-USER-03 修改密码，改后吊销该用户全部旧凭证并返回新 token；学生端简历卡片新增导出 / 删除按钮与批量选择，导航用户区新增改密入口（`app.js` 统一注入，全部页面生效）；补充 `ResumeServiceTest`（9 项）、`AuthControllerPasswordTest`（5 项），累计 **30 项单元测试本机直跑 30/30**；e2e 新增 13 项（导出/删除 6 项、改密 7 项）；需求说明书升级 v0.10，开发文档新增 3.6 节接口说明 |
 | 2026-11-18 | **v2.4**：修复环境重置后的一键启动链路（P 见页首 v2.4 说明）——自动探测 JDK 17+/Maven/MySQL、GBK 编码与 `chcp 936`、原生 `timeout/choice`、控制台 GBK 日志；补充 404/405 语义；回归 e2e **155/155**。不改业务逻辑、接口契约与数据库 |
 | 2026-11-22 | **v2.5**：前端玻璃视觉层——按 `github.com/Johnlzx/glass-garden` 原仓库着色器复刻全屏 WebGL 背景（three.js r180 vendor 静态引入），移除纸色遮罩，像素比上限 1.75；玻璃令牌统一为 `--glass-alpha/.52`、`--glass-blur/9px`、`--glass-sat/148%` 并派生 strong/soft；新增全部 13 页右下角「玻璃效果」调节器（3 滑杆 + 恢复默认 + `localStorage.ars_glass_tuner`）；鼠标跟随光照压暗 55%；WebGL 失败/减少动态场景使用静态花园图；记录 P59~P63，新增 1.1~1.6 架构章节与 3.8 本地接口契约；同步更新启动说明 v1.3（6.6 / 9.5 / Q21~Q25 / 自检）与 README；后端接口、数据库与部署进程无变化 |
+| 2026-11-22 | **v2.6**：学生端「添加自定义 API」按 Trae 自定义模型对话框完善——新增 API 格式（OpenAI / 通用）、完整 URL、模型 ID、模型展示名称、API 密钥、模型系列、上下文窗口输入/输出、工具调用轮数、支持图片输入；`user_api_config` 新增 `extra_json` 持久化并在启动时自动补列（新增 `migration-v2.6-custom-api-model.sql`）；OpenAI 格式固定 POST + JSON 并自动补 `/chat/completions`，API 密钥按系列映射为 Authorization / x-api-key / x-goog-api-key 加密敏感头；`extra_json` 参与列表搜索；新增 8 项单元测试（自定义 API 35/35），页面保存/回显/删除走查通过；同步更新数据库设计说明、启动说明与 README |

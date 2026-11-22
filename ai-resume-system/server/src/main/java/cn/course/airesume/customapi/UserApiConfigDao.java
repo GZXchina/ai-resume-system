@@ -35,6 +35,7 @@ public class UserApiConfigDao {
               url          VARCHAR(500) NOT NULL,
               headers_json TEXT         NULL,
               params_json  TEXT         NULL,
+              extra_json   TEXT         NULL,
               body_type    VARCHAR(20)  NOT NULL DEFAULT 'none',
               body_json    TEXT         NULL,
               group_name   VARCHAR(40)  NOT NULL DEFAULT '默认分组',
@@ -48,7 +49,7 @@ public class UserApiConfigDao {
               CONSTRAINT fk_uac_user FOREIGN KEY (user_id) REFERENCES sys_user (id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci""";
 
-    private static final String COLS = "id, user_id, name, method, url, headers_json, params_json, "
+    private static final String COLS = "id, user_id, name, method, url, headers_json, params_json, extra_json, "
             + "body_type, body_json, group_name, tags, timeout_ms, retries, enabled, "
             + "DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS created_at, "
             + "DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i') AS updated_at";
@@ -62,16 +63,25 @@ public class UserApiConfigDao {
     public record Row(long id, long userId, String name, String method, String url,
                       String headersJson, String paramsJson, String bodyType, String bodyJson,
                       String groupName, String tags, int timeoutMs, int retries, boolean enabled,
-                      String createdAt, String updatedAt) {
+                      String createdAt, String updatedAt, String extraJson) {
     }
 
-    /** 启动时自动补建表，避免漏跑迁移脚本导致功能不可用。 */
+    /** 启动时自动补建表，并补齐 v2.6 新增的 extra_json 列，避免漏跑迁移脚本。 */
     @PostConstruct
     void ensureTable() {
         try {
             jdbc.execute(CREATE_SQL);
+            Integer hasExtra = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.columns "
+                            + "WHERE table_schema=DATABASE() AND table_name='user_api_config' AND column_name='extra_json'",
+                    Integer.class);
+            if (hasExtra != null && hasExtra == 0) {
+                jdbc.execute("ALTER TABLE user_api_config ADD COLUMN extra_json TEXT NULL AFTER params_json");
+                log.info("user_api_config 已自动补充 extra_json 列（v2.6）");
+            }
         } catch (Exception e) {
-            log.warn("user_api_config 表初始化失败（请执行 db/migration-v2.0-custom-api.sql）：{}", e.getMessage());
+            log.warn("user_api_config 表初始化失败（请执行 db/migration-v2.0-custom-api.sql 与 "
+                    + "db/migration-v2.6-custom-api-model.sql）：{}", e.getMessage());
         }
     }
 
@@ -85,7 +95,7 @@ public class UserApiConfigDao {
                 rs.getString("body_type"), rs.getString("body_json"),
                 rs.getString("group_name"), rs.getString("tags"),
                 rs.getInt("timeout_ms"), rs.getInt("retries"), rs.getInt("enabled") == 1,
-                rs.getString("created_at"), rs.getString("updated_at"));
+                rs.getString("created_at"), rs.getString("updated_at"), rs.getString("extra_json"));
     }
 
     public List<Row> listByUser(long userId, String q, String group, String tag) {
@@ -93,8 +103,9 @@ public class UserApiConfigDao {
         List<Object> args = new ArrayList<>();
         args.add(userId);
         if (q != null && !q.isBlank()) {
-            sql.append(" AND (name LIKE ? OR url LIKE ? OR tags LIKE ?)");
+            sql.append(" AND (name LIKE ? OR url LIKE ? OR tags LIKE ? OR extra_json LIKE ?)");
             String like = "%" + q.trim() + "%";
+            args.add(like);
             args.add(like);
             args.add(like);
             args.add(like);
@@ -157,10 +168,11 @@ public class UserApiConfigDao {
      */
     public long insert(long userId, String name, String method, String url,
                        String headersJson, String paramsJson, String bodyType, String bodyJson,
-                       String groupName, String tags, int timeoutMs, int retries, boolean enabled) {
+                       String groupName, String tags, int timeoutMs, int retries, boolean enabled,
+                       String extraJson) {
         String sql = "INSERT INTO user_api_config (user_id, name, method, url, headers_json, params_json, "
-                + "body_type, body_json, group_name, tags, timeout_ms, retries, enabled, created_at, updated_at) "
-                + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())";
+                + "extra_json, body_type, body_json, group_name, tags, timeout_ms, retries, enabled, "
+                + "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())";
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
@@ -170,13 +182,14 @@ public class UserApiConfigDao {
             ps.setString(4, url);
             ps.setString(5, headersJson);
             ps.setString(6, paramsJson);
-            ps.setString(7, bodyType);
-            ps.setString(8, bodyJson);
-            ps.setString(9, groupName);
-            ps.setString(10, tags);
-            ps.setInt(11, timeoutMs);
-            ps.setInt(12, retries);
-            ps.setInt(13, enabled ? 1 : 0);
+            ps.setString(7, extraJson);
+            ps.setString(8, bodyType);
+            ps.setString(9, bodyJson);
+            ps.setString(10, groupName);
+            ps.setString(11, tags);
+            ps.setInt(12, timeoutMs);
+            ps.setInt(13, retries);
+            ps.setInt(14, enabled ? 1 : 0);
             return ps;
         }, keyHolder);
         Number key = keyHolder.getKey();
@@ -185,11 +198,12 @@ public class UserApiConfigDao {
 
     public int update(long id, long userId, String name, String method, String url,
                       String headersJson, String paramsJson, String bodyType, String bodyJson,
-                      String groupName, String tags, int timeoutMs, int retries, boolean enabled) {
+                      String groupName, String tags, int timeoutMs, int retries, boolean enabled,
+                      String extraJson) {
         return jdbc.update("UPDATE user_api_config SET name=?, method=?, url=?, headers_json=?, params_json=?, "
-                        + "body_type=?, body_json=?, group_name=?, tags=?, timeout_ms=?, retries=?, enabled=?, "
-                        + "updated_at=NOW() WHERE id=? AND user_id=?",
-                name, method, url, headersJson, paramsJson, bodyType, bodyJson,
+                        + "extra_json=?, body_type=?, body_json=?, group_name=?, tags=?, timeout_ms=?, retries=?, "
+                        + "enabled=?, updated_at=NOW() WHERE id=? AND user_id=?",
+                name, method, url, headersJson, paramsJson, extraJson, bodyType, bodyJson,
                 groupName, tags, timeoutMs, retries, enabled ? 1 : 0, id, userId);
     }
 

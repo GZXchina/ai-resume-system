@@ -18,13 +18,13 @@ ai-resume-system-repo/
 ├─ docs/                          全部交付文档与截图
 │  ├─ 项目启动说明-AI简历优化系统.md    环境要求、导库、启动、验证、FAQ（先看这份）
 │  ├─ 需求分析说明书-AI简历优化系统.md  v0.8 需求基线
-│  ├─ 项目开发文档-AI简历优化系统.md    v2.5 进度 / 架构 / 接口 / 测试
-│  ├─ 数据库设计说明-AI简历优化系统.md  v1.3 数据字典（11 表）
+│  ├─ 项目开发文档-AI简历优化系统.md    v2.6 进度 / 架构 / 接口 / 测试
+│  ├─ 数据库设计说明-AI简历优化系统.md  v1.4 数据字典（11 表）
 │  ├─ 数据库设计审查报告-AI简历优化系统.md
 │  ├─ 模型评测报告-AI简历优化系统.md
 │  └─ screenshots/                 走查截图 01~09
 ├─ ai-resume-system/
-│  ├─ db/          schema.sql、data.sql、5 个迁移脚本（v1.6~v2.0）
+│  ├─ db/          schema.sql、data.sql、6 个迁移脚本（v1.6~v2.6）
 │  └─ server/      Spring Boot 工程
 │      ├─ src/main/resources/static/  运行版前端（styles.css、app.js、glass-bg.js、vendor/three r180、assets/）
 │      └─ scripts/ e2e / Mock / 真实 AI / 评测 / 页面走查脚本 + fixtures 素材
@@ -84,6 +84,7 @@ mvn spring-boot:run \
 学生登录后 → 左侧导航「API 控制台」（`http://localhost:8080/student/api-console.html`），可把任意 HTTP 接口保存成可复用配置：
 
 - 填写方法 / 地址 / 请求头 / 查询参数 / 请求体（JSON、表单、纯文本），先在弹窗「测试请求」看到状态码与返回，再保存
+- **模型 API 快捷配置（v2.6）**：支持 OpenAI Chat Completions 格式，填写模型 ID、展示名称、API 密钥、模型系列、上下文窗口、工具调用轮数与图片支持；填入地址和密钥后可点「侦测模型」自动获取并选择模型，OpenAI 格式自动补 `/chat/completions`，API 密钥加密保存为敏感请求头
 - 真实请求由**服务端代发**，规避浏览器跨域；统一处理 1~60 秒超时、失败重试（仅网络异常/429/5xx，≤3 次）、响应截断 64KB
 - `Host`、`Content-Length` 等托管头禁止手工设置；`Authorization`、`Cookie`、`api-key` 等**请求头值 AES-256-GCM 加密存库**，界面只显示掩码，编辑时留空即沿用原值
 - 保存后可在页面脚本中 `await Api.Custom.invoke('配置ID', { params })` 或 `invokeByName('配置名称')` 调用

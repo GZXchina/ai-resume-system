@@ -44,7 +44,7 @@ public class UserApiInvokeService {
             "host", "content-length", "connection", "expect", "upgrade", "transfer-encoding");
 
     private static final Set<String> SENSITIVE_HEADERS = Set.of(
-            "authorization", "proxy-authorization", "x-api-key", "api-key", "cookie", "set-cookie");
+            "authorization", "proxy-authorization", "x-api-key", "api-key", "x-goog-api-key", "cookie", "set-cookie");
 
     /** 敏感请求头：存储加密、接口只回显掩码。 */
     static boolean isSensitiveHeader(String name) {

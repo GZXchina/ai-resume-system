@@ -70,6 +70,12 @@ public class UserApiController {
         return ApiResponse.ok(service.test(payload));
     }
 
+    /** 侦测网关可用模型（临时请求，不落库）。 */
+    @PostMapping("/discover-models")
+    public ApiResponse<?> discoverModels(@RequestBody Map<String, Object> payload) {
+        return ApiResponse.ok(service.discoverModels(payload));
+    }
+
     /** 调用已保存配置；body 可传 params / headers / body 覆盖项。 */
     @PostMapping("/{id}/invoke")
     public ApiResponse<?> invoke(@PathVariable long id,

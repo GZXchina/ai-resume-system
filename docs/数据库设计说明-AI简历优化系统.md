@@ -1,10 +1,10 @@
 # AI 简历优化系统 · 数据库设计说明与数据字典
 
-> 版本：v1.3（user_api_config 请求头加密）　日期：2026-11-16
+> 版本：v1.4（user_api_config 模型扩展字段）　日期：2026-11-22
 > 数据库：MySQL **5.5.15**（InnoDB / utf8mb4 / utf8mb4_general_ci）
-> 对应脚本：`ai-resume-system/db/schema.sql`、`data.sql`、`migration-v1.6-db-review.sql` ~ `migration-v2.0-custom-api.sql`
+> 对应脚本：`ai-resume-system/db/schema.sql`、`data.sql`、`migration-v1.6-db-review.sql` ~ `migration-v2.6-custom-api-model.sql`
 > 关联审查：《数据库设计审查报告-AI简历优化系统.md》DR-001 ~ DR-010
-> 变更：v1.1 增加 2 张表（`auth_token` 登录凭证、`sys_config` 系统配置）的数据字典与约束说明，表总数 8 → 10；v1.2 增加 `user_api_config`（学生自定义 API 配置）数据字典与取舍说明，表总数 10 → 11；v1.3 明确 `headers_json` 的值为 AES-256-GCM 密文并补充密钥管理取舍。
+> 变更：v1.1 增加 2 张表（`auth_token` 登录凭证、`sys_config` 系统配置）的数据字典与约束说明，表总数 8 → 10；v1.2 增加 `user_api_config`（学生自定义 API 配置）数据字典与取舍说明，表总数 10 → 11；v1.3 明确 `headers_json` 的值为 AES-256-GCM 密文并补充密钥管理取舍；v1.4 增加 `extra_json`（API 格式、模型 ID、上下文窗口、工具轮数、图片输入等模型扩展），迁移脚本 `migration-v2.6-custom-api-model.sql`。
 
 ## 1. 设计约定
 
@@ -186,6 +186,7 @@
 | url | VARCHAR(500) | N | — | 应用层校验 http(s)、含 host、无空白 | 请求地址 |
 | headers_json | TEXT | Y | NULL | JSON 数组 `[{name,value,enabled}]`；`value` 为 `enc:v1:` 密文 | 请求头，≤20 行；名称明文便于展示，值加密（v1.3） |
 | params_json | TEXT | Y | NULL | JSON 数组 `[{name,type,value,defaultValue,enabled,description}]` | 查询参数，≤30 行 |
+| extra_json | TEXT | Y | NULL | JSON 对象 `{apiFormat,fullUrl,modelId,displayName,modelSeries,contextTokens,maxOutputTokens,toolRounds,supportsImage}` | 模型 API 扩展（v1.4）；旧配置为 NULL 时按通用 HTTP 处理 |
 | body_type | VARCHAR(20) | N | none | 应用层枚举 none/json/form/text | 请求体类型 |
 | body_json | TEXT | Y | NULL | ≤20000 字；json 需可解析，form 为编码后串 | 请求体内容 |
 | group_name | VARCHAR(40) | N | 默认分组 | — | 分组，用于筛选 |
@@ -196,7 +197,7 @@
 | created_at | DATETIME | N | — | — | 创建时间 |
 | updated_at | DATETIME | N | — | 排序键 | 更新时间 |
 
-> 设计说明：`headers_json/params_json` 用 TEXT 存 JSON 而非拆子表——配置整体读写、无跨行查询需求，拆表反而增加事务与映射成本；标签用逗号串 + `FIND_IN_SET`，避免 `LIKE` 误命中（如「前端」命中「前端开发」）。`timeout_ms/retries` 在应用层收敛到合法区间，数据库不设 CHECK（5.5 会忽略）。表由 `UserApiConfigDao` 在启动时 `CREATE TABLE IF NOT EXISTS` 自愈补建。
+> 设计说明：`headers_json/params_json/extra_json` 用 TEXT 存 JSON 而非拆子表——配置整体读写、无跨行查询需求，拆表反而增加事务与映射成本；标签用逗号串 + `FIND_IN_SET`，避免 `LIKE` 误命中（如「前端」命中「前端开发」）。`timeout_ms/retries` 在应用层收敛到合法区间，数据库不设 CHECK（5.5 会忽略）。表由 `UserApiConfigDao` 在启动时 `CREATE TABLE IF NOT EXISTS` 自愈补建，并自动检查/补充 `extra_json` 列（v2.6）；显式升级脚本为 `migration-v2.6-custom-api-model.sql`。
 
 ## 4. 约束与触发器（MySQL 5.5 适配）
 
