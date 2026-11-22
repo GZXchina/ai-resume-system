@@ -43,6 +43,7 @@ window.App = (() => {
     'mail': '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
     'building-2': '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
     'filter': '<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>',
+    'sliders': '<line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/>',
     'file-plus': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 12v6"/>',
     'pen-line': '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     'server': '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
@@ -262,4 +263,112 @@ window.App = (() => {
   el.type = 'module';
   el.src = new URL('glass-bg.js', here.src).href;
   document.head.appendChild(el);
+})();
+
+/* ---------- 玻璃效果调节器：右下角浮动面板，实时调整并记住偏好 ---------- */
+(function () {
+  const KEY = 'ars_glass_tuner';
+  const DEFAULTS = { alpha: 52, blur: 9, sat: 148 };
+  const FIELDS = [
+    { key: 'alpha', label: '玻璃不透明度', unit: '%', min: 15, max: 85 },
+    { key: 'blur', label: '模糊度', unit: 'px', min: 0, max: 30 },
+    { key: 'sat', label: '饱和度', unit: '%', min: 100, max: 220 }
+  ];
+
+  const clamp = (n, f) => Math.min(f.max, Math.max(f.min, n));
+
+  function load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        return FIELDS.reduce((acc, f) => {
+          const n = Number(saved[f.key]);
+          acc[f.key] = Number.isFinite(n) ? clamp(n, f) : DEFAULTS[f.key];
+          return acc;
+        }, {});
+      }
+    } catch (e) { /* 本地配置损坏时忽略，回退默认值 */ }
+    return Object.assign({}, DEFAULTS);
+  }
+
+  const state = load();
+
+  function apply() {
+    const root = document.documentElement.style;
+    root.setProperty('--glass-alpha', (state.alpha / 100).toFixed(2));
+    root.setProperty('--glass-blur', state.blur + 'px');
+    root.setProperty('--glass-sat', state.sat + '%');
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 忽略存储异常 */ }
+  }
+
+  function mount() {
+    const wrap = document.createElement('div');
+    wrap.className = 'glass-tuner';
+    wrap.innerHTML = `
+      <section class="glass-tuner-panel" hidden aria-label="玻璃效果设置">
+        <div class="glass-tuner-head">
+          <div><strong>玻璃效果</strong><span>实时预览，自动保存</span></div>
+          <button class="glass-tuner-close" type="button" data-act="close" aria-label="收起设置"><span data-icon="x"></span></button>
+        </div>
+        ${FIELDS.map((f) => `
+          <label class="glass-tuner-row">
+            <span class="glass-tuner-row-top"><span>${f.label}</span><span class="glass-tuner-val" data-val="${f.key}"></span></span>
+            <input type="range" min="${f.min}" max="${f.max}" step="1" data-key="${f.key}">
+          </label>`).join('')}
+        <div class="glass-tuner-foot">
+          <button class="btn btn-outline btn-sm" type="button" data-act="reset">恢复默认</button>
+        </div>
+      </section>
+      <button class="glass-tuner-fab" type="button" aria-label="调整玻璃效果" aria-expanded="false" title="玻璃效果"><span data-icon="sliders"></span></button>`;
+    document.body.appendChild(wrap);
+    if (window.App) window.App.renderIcons(wrap);
+
+    const panel = wrap.querySelector('.glass-tuner-panel');
+    const fab = wrap.querySelector('.glass-tuner-fab');
+
+    function sync() {
+      FIELDS.forEach((f) => {
+        panel.querySelector(`input[data-key="${f.key}"]`).value = state[f.key];
+        panel.querySelector(`[data-val="${f.key}"]`).textContent = state[f.key] + f.unit;
+      });
+    }
+    function toggle(open) {
+      panel.hidden = !open;
+      fab.setAttribute('aria-expanded', String(open));
+    }
+
+    FIELDS.forEach((f) => {
+      panel.querySelector(`input[data-key="${f.key}"]`).addEventListener('input', (e) => {
+        state[f.key] = clamp(Number(e.target.value), f);
+        panel.querySelector(`[data-val="${f.key}"]`).textContent = state[f.key] + f.unit;
+        apply();
+        save();
+      });
+    });
+
+    fab.addEventListener('click', () => toggle(panel.hidden));
+    panel.querySelector('[data-act="close"]').addEventListener('click', () => toggle(false));
+    panel.querySelector('[data-act="reset"]').addEventListener('click', () => {
+      Object.assign(state, DEFAULTS);
+      sync();
+      apply();
+      save();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !panel.hidden) toggle(false);
+    });
+    document.addEventListener('click', (e) => {
+      if (!panel.hidden && !wrap.contains(e.target)) toggle(false);
+    });
+
+    sync();
+    apply();
+  }
+
+  apply();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true });
+  else mount();
 })();

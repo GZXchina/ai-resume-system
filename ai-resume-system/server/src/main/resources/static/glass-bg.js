@@ -155,10 +155,12 @@ void main() {
 `;
 
 const defaults = { relief: .65, diffusion: .42, light: .78, wire: .40, motion: .40 };
+/* 鼠标跟随时适当压暗反光，避免悬浮时软箱高光把整页提得过亮 */
+const POINTER_LIGHT_SCALE = 0.55;
 
 function init() {
   if (!document.body) return;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   const layer = document.createElement('div');
   layer.className = 'glass-garden-bg';
@@ -170,6 +172,7 @@ function init() {
 
   let renderer, material, surface, texture, mesh;
   let elapsed = 0, last = 0, raf = 0, disposed = false, ready = false;
+  let lightPower = defaults.light;
   const pointer = new THREE.Vector2(.5, .5);
   const light = new THREE.Vector2(.25, .74);
   const targetLight = new THREE.Vector2();
@@ -182,7 +185,7 @@ function init() {
     if (disposed) return;
     const dt = Math.min((now - last) / 1000, .05);
     last = now;
-    elapsed += dt;
+    if (!reducedMotion.matches) elapsed += dt;
     if (pointerActive) {
       targetLight.set(pointer.x, 1 - pointer.y);
     } else {
@@ -190,6 +193,9 @@ function init() {
     }
     light.lerp(targetLight, 1 - Math.exp(-dt * (pointerActive ? 18 : 5)));
     material.uniforms.uLight.value.copy(light);
+    const targetPower = defaults.light * (pointerActive ? POINTER_LIGHT_SCALE : 1);
+    lightPower += (targetPower - lightPower) * (1 - Math.exp(-dt * 6));
+    material.uniforms.uLightPower.value = lightPower;
     material.uniforms.uTime.value = elapsed;
     renderer.render(scene, camera);
     raf = requestAnimationFrame(shade);
@@ -198,7 +204,7 @@ function init() {
   function resize() {
     if (!renderer) return;
     const width = innerWidth, height = innerHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
     renderer.setSize(width, height);
     material.uniforms.uResolution.value.set(width, height);
   }

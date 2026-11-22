@@ -36,13 +36,16 @@
   --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
 
   /* ---------- Glass surfaces ----------
-     半透明填充 + 背景模糊。数值按「纸感底色」调过，
-     保证正文、次要文字在玻璃上仍有足够对比度。 */
-  --glass-blur: 18px;
+     半透明填充 + 背景模糊。模糊度与白色填充都调低，
+     让背后的绿色玻璃花园背景可以透出来；
+     填充仍保留足够白度，保证正文与次要文字可读。
+     玻璃不透明度 / 模糊度 / 饱和度可由右下角浮动面板实时调整。 */
+  --glass-alpha: .52;
+  --glass-blur: 9px;
   --glass-sat: 148%;
-  --glass-bg: rgba(255, 255, 255, .72);
-  --glass-bg-strong: rgba(255, 255, 255, .86);
-  --glass-bg-soft: rgba(251, 250, 246, .58);
+  --glass-bg: rgba(255, 255, 255, var(--glass-alpha));
+  --glass-bg-strong: rgba(255, 255, 255, calc(var(--glass-alpha) + .18));
+  --glass-bg-soft: rgba(251, 250, 246, calc(var(--glass-alpha) - .14));
   --glass-border: rgba(255, 255, 255, .72);
   --glass-edge: rgba(255, 255, 255, .9);
   --glass-ring: rgba(228, 223, 212, .6);
@@ -57,23 +60,19 @@ body {
   font-size: 14px;
   line-height: 1.6;
   color: var(--ink);
-  background-color: var(--paper);
-  /* 兜底背景：glass-garden 的实际渲染图（夹丝网格 + 柔光箱 + 暗角），
-     与 .glass-garden-bg 的 WebGL 画布同源同观感；
-     上面叠一层纸色遮罩压住明暗跨度，保证深色正文可读。 */
-  background-image:
-    repeating-linear-gradient(135deg, rgba(28, 27, 24, .014) 0 1px, transparent 1px 7px),
-    linear-gradient(100deg, rgba(246, 244, 239, .42) 0%, rgba(246, 244, 239, .46) 44%, rgba(246, 244, 239, .6) 100%),
-    url("assets/glass-garden-bg.jpg");
-  background-size: auto, auto, cover;
-  background-position: center, center, center;
-  background-attachment: fixed, fixed, fixed;
-  background-repeat: no-repeat, no-repeat, no-repeat;
+  /* 兜底背景与 glass-garden 原仓库保持一致：
+     WebGL 不可用时显示花园原图，并压一层暗色遮罩。 */
+  background-color: #102018;
+  background-image: linear-gradient(rgba(12, 33, 27, .53), rgba(12, 33, 27, .8)), url("assets/garden-reconstructed.jpg");
+  background-size: auto, cover;
+  background-position: center, center;
+  background-attachment: fixed, fixed;
+  background-repeat: no-repeat, no-repeat;
   -webkit-font-smoothing: antialiased;
 }
 /* ---------- 动态玻璃背景（方法来自 github.com/Johnlzx/glass-garden） ----------
-   全屏 WebGL 画布固定在最底层；不支持 WebGL 时整层移除，
-   body 上的静态 garden 背景图作为兜底。纸色遮罩保证正文对比度。 */
+   全屏 WebGL 画布固定在最底层，画面完全按原仓库着色器输出，
+   不再叠加纸色遮罩；不支持 WebGL 时整层移除，body 兜底背景生效。 */
 .glass-garden-bg {
   position: fixed;
   inset: 0;
@@ -86,18 +85,6 @@ body {
 }
 .glass-garden-bg.is-ready { opacity: 1; }
 .glass-garden-canvas { display: block; width: 100%; height: 100%; }
-.glass-garden-bg::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    repeating-linear-gradient(135deg, rgba(28, 27, 24, .014) 0 1px, transparent 1px 7px),
-    linear-gradient(100deg, rgba(246, 244, 239, .42) 0%, rgba(246, 244, 239, .46) 44%, rgba(246, 244, 239, .6) 100%);
-}
-@media (prefers-reduced-motion: reduce) {
-  .glass-garden-bg { display: none; }
-}
 
 h1, h2, h3, h4, p { margin: 0; }
 a { color: var(--pine-700); text-decoration: none; }
@@ -474,8 +461,8 @@ button { font-family: inherit; }
   border-radius: var(--radius-lg);
   box-shadow: var(--glass-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, .95);
   border: 1px solid rgba(255, 255, 255, .8);
-  -webkit-backdrop-filter: blur(26px) saturate(150%);
-  backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 5px)) saturate(var(--glass-sat));
+  backdrop-filter: blur(calc(var(--glass-blur) + 5px)) saturate(var(--glass-sat));
   animation: popIn .2s cubic-bezier(.2, .8, .3, 1) both;
 }
 .modal--wide { width: min(760px, 100%); }
@@ -598,10 +585,10 @@ button { font-family: inherit; }
 .auth-panel {
   position: relative;
   display: flex; align-items: center; justify-content: center; padding: 44px 40px;
-  background: rgba(255, 255, 255, .42);
+  background: rgba(255, 255, 255, calc(var(--glass-alpha) - .2));
   border-left: 1px solid rgba(255, 255, 255, .55);
-  -webkit-backdrop-filter: blur(22px) saturate(135%);
-  backdrop-filter: blur(22px) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
 }
 .auth-card { width: min(430px, 100%); }
 .auth-card h2 { font-family: var(--font-display); font-size: 26px; font-weight: 700; }
@@ -622,6 +609,49 @@ button { font-family: inherit; }
 .auth-demo strong { color: var(--ink); }
 .auth-demo .row { margin-top: 8px; gap: 8px; flex-wrap: wrap; }
 .auth-reset { margin-top: 14px; text-align: center; }
+
+/* ---------- Glass tuner (floating) ---------- */
+.glass-tuner {
+  position: fixed; right: 22px; bottom: 22px; z-index: 180;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 12px;
+}
+.glass-tuner-fab {
+  width: 46px; height: 46px; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer;
+  color: #F4F1E8;
+  background: linear-gradient(160deg, #2E6B57, #173D31);
+  border: 1px solid rgba(255, 255, 255, .22);
+  box-shadow: 0 12px 28px rgba(15, 40, 32, .3), inset 0 1px 0 rgba(255, 255, 255, .18);
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.glass-tuner-fab:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgba(15, 40, 32, .34), inset 0 1px 0 rgba(255, 255, 255, .22); }
+.glass-tuner-fab [data-icon] svg { width: 20px; height: 20px; }
+.glass-tuner-panel {
+  width: 276px; max-width: calc(100vw - 32px);
+  padding: 15px 16px 14px; border-radius: 16px;
+  background: rgba(251, 250, 246, .94);
+  border: 1px solid rgba(255, 255, 255, .8);
+  box-shadow: var(--glass-shadow-lg);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: blur(18px) saturate(130%);
+  animation: popIn .18s cubic-bezier(.2, .8, .3, 1) both;
+}
+.glass-tuner-panel[hidden] { display: none; }
+.glass-tuner-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.glass-tuner-head strong { font-family: var(--font-display); font-size: 14px; }
+.glass-tuner-head span { display: block; font-size: 10.5px; color: var(--ink-faint); margin-top: 2px; }
+.glass-tuner-close {
+  width: 26px; height: 26px; border-radius: 7px; flex: 0 0 auto;
+  display: grid; place-items: center; cursor: pointer;
+  background: transparent; border: 1px solid transparent; color: var(--ink-faint);
+}
+.glass-tuner-close:hover { background: rgba(228, 223, 212, .5); color: var(--ink); }
+.glass-tuner-close [data-icon] svg { width: 14px; height: 14px; }
+.glass-tuner-row { display: block; margin-top: 12px; }
+.glass-tuner-row-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-sub); }
+.glass-tuner-val { font-family: var(--font-mono); font-size: 11px; color: var(--pine-700); }
+.glass-tuner-row input[type="range"] { width: 100%; margin: 6px 0 0; accent-color: var(--pine-700); cursor: pointer; }
+.glass-tuner-foot { display: flex; justify-content: flex-end; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
 
 /* ---------- Glass fallback ---------- */
 /* 不支持背景模糊时退化为高不透明度，优先保证文字可读 */
@@ -696,4 +726,5 @@ button { font-family: inherit; }
   .modal { max-height: 90vh; }
   .toast-wrap { left: 16px; right: 16px; bottom: 16px; }
   .toast { max-width: none; }
+  .glass-tuner { right: 16px; bottom: 76px; }
 }
