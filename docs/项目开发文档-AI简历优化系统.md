@@ -1,15 +1,16 @@
 # AI 简历优化系统 · 项目开发文档
 
-> 版本：v2.3（第十二阶段：简历删除 / 导出、修改密码）　日期：2026-11-17
+> 版本：v2.5（前端玻璃视觉层）　日期：2026-11-22
 > 说明：本文档实时记录开发进度、任务状态、技术问题与解决方案，与代码实际状态保持一致。
-> 部署与启动：见《项目启动说明-AI简历优化系统.md》（环境要求、导库、启动命令、账号、AI 厂商配置、自定义 API 指引、验证命令与 FAQ）。
+> 部署与启动：见《项目启动说明-AI简历优化系统.md》（环境要求、导库、启动命令、账号、AI 厂商配置、自定义 API 指引、前端玻璃视觉层、验证命令与 FAQ）。
 > 需求基线：《需求分析说明书-AI简历优化系统.md》v0.8；数据基线：ai-resume-system/db/schema.sql + data.sql + migration-v1.6/v1.7/v1.8/v1.9/v2.0。
-> **当前状态：需求范围内功能全部完成（含 v2.0 扩展项）；e2e 136/136（规则模式）、单元 56/56、集成 17/17；AI 厂商可在管理端切换；学生可把任意 HTTP 接口配成可复用自定义 API，服务端代发并统一处理超时/重试/截断/脱敏，请求头值 AES-256-GCM 加密存储。**
+> **当前状态：需求范围内功能全部完成（含 v2.0 扩展项）；业务回归 e2e 155/155（v2.4 实测；v2.5 仅改前端视觉层、未重跑业务 e2e）、单元 56/56、集成 17/17；AI 厂商可在管理端切换；学生可把任意 HTTP 接口配成可复用自定义 API，服务端代发并统一处理超时/重试/截断/脱敏，请求头值 AES-256-GCM 加密存储。**
 > **v2.2（2026-11-17）**：按全项目审查结论修复 OCR / 导入链路 8 个缺陷（P51~P58），新增 `ResumeImportServiceTest`、`ResumeOcrServiceTest` 共 16 项单元测试（本机 JDK 17 直编运行 16/16 通过）。上述 e2e / 集成数字为 v2.1 结果，v2.2 新增的 2 项 e2e 用例需在具备 MySQL 与 AI 密钥的环境重跑确认。
 > **v2.3（2026-11-17）**：新增 FR-RESUME-06（简历删除 / 批量删除、Markdown 与纯文本导出）与 FR-USER-03（修改密码，改后吊销其余会话）；新增 `ResumeServiceTest` 9 项、`AuthControllerPasswordTest` 5 项单元测试（与 v2.2 合计 **30 项，本机直跑 30/30 通过**）；e2e 新增 13 项用例（待具备 MySQL 的环境执行确认）。
 > **v2.4（2026-11-18）**：环境重置后的一键启动修复，属部署链路问题，不改业务逻辑。（1）`启动系统.bat` 改为**自动探测** JDK 17+ / Maven / MySQL 客户端，不再依赖 `ai-key.local.bat` 中写死的工具链路径（该路径随环境重置失效曾导致脚本在第一步退出）；（2）批处理改为 **GBK 编码 + `chcp 936`**——UTF-8 批处理在 cmd 下会因子节/字符偏移错位把 `echo` 行当命令执行（实测报 `'学生端：http:' is not recognized`）；（3）`timeout`/`choice` 改为调用 `%SystemRoot%\System32\` 原生程序，避免 PATH 中存在 Git 版 coreutils 时被劫持；（4）应用 JVM 追加 `--logging.charset.console=GBK`，解决控制台中文日志乱码（不修改应用默认字符集）；（5）`GlobalExceptionHandler` 新增 `HttpRequestMethodNotSupportedException` → **405**、`NoResourceFoundException` → **404**，不再兜底成 500/200。回归实测 e2e **155/155 通过**。
+> **v2.5（2026-11-22）**：前端视觉层复刻 `github.com/Johnlzx/glass-garden` 效果并补齐可调能力，**仅改 `static/`，后端接口、数据库结构与部署进程均无变化**。动态背景使用 three.js r180（`static/vendor/` 静态引入）全屏着色器，移除画布上的纸色遮罩；玻璃表面统一为可调 CSS 变量（不透明度 52% / 模糊 9px / 饱和 148%），新增右下角浮动「玻璃效果」面板（3 个滑杆 + 恢复默认 + `localStorage` 持久化），全部 13 个页面生效；鼠标跟随光照压暗至 55%，WebGL 不可用或「减少动态效果」时按静态背景降级。
 
-## 0. 本阶段（v2.0 / v2.1）目标与功能范围
+## 0. 阶段 v2.0 / v2.1：自定义 API（已完成）
 
 **阶段目标**：在既有「简历 + 岗位 + AI 分析」主线之外，为学生提供一个可自行配置的接口控制台——把常用 HTTP 接口保存为配置项，页面在线测试通过后即可在学生端脚本中按 ID 或名称调用；请求由服务端代发，规避浏览器跨域，并由统一请求层承担超时、重试、响应截断与敏感信息掩码。
 
@@ -27,9 +28,9 @@
 
 **范围外**：配置共享与团队协作、定时任务与批量调用、密钥托管与轮换（请求头已加密存储，但主密钥随本机文件管理）、WebSocket/GraphQL、调用历史落库。
 
-**完成判定**：学生可新建→测试→保存→调用→删除闭环；跨账号不可见不可改；停用配置拒绝调用；404 不重试、5xx 重试、超时中断、大响应截断均可在页面看到结果；请求头在库内为密文、界面只显示掩码且「留空沿用」不丢值；e2e **136/136** 与走查 12 页 0 异常。
+**完成判定**：学生可新建→测试→保存→调用→删除闭环；跨账号不可见不可改；停用配置拒绝调用；404 不重试、5xx 重试、超时中断、大响应截断均可在页面看到结果；请求头在库内为密文、界面只显示掩码且「留空沿用」不丢值；e2e **136/136**（该阶段验收值，v2.4 已扩至 155/155）与走查 12 页 0 异常。
 
-## 0.1 上一阶段（v1.9）目标与功能范围（已完成）
+## 0.1 阶段 v1.9：AI 厂商配置（已完成）
 
 **阶段目标**：把 AI 分析从「只能在线切换模型、地址与密钥固化在部署配置」升级为「管理员在页面完成厂商选择、地址与密钥配置」，同时保证密钥不落明文、配置即时生效、历史数据零迁移。
 
@@ -47,7 +48,7 @@
 
 **完成判定**：切换厂商后无需重启即可完成分析；数据库中不存在明文密钥；旧库升级后厂商正确回显；`mvn test` 五个测试类全部通过。
 
-## 0.2 上上阶段（v1.7）目标与功能范围（已完成）
+## 0.2 阶段 v1.7：Token / OCR / 模型选择（已完成）
 
 **阶段目标**：v1.6 关闭数据库审查问题后，剩余待办集中在三项能力缺口与一项新需求——模型效果从未评测、`.doc` 与扫描件无法导入、登录凭证重启失效；同时按使用方要求新增「模型选择与自定义模型」。
 
@@ -68,11 +69,32 @@
 
 **上一阶段（v1.6）回顾**：数据库审查 DR-001~DR-007 关闭，DR-008/010 暂缓、DR-009 判定不适用。
 
-## 1. 技术架构（已确认并落地）
+## 0.3 当前阶段（v2.5）：前端玻璃视觉层（已完成）
+
+**阶段目标**：在不改动业务接口与数据模型的前提下，把前端视觉升级为与 `github.com/Johnlzx/glass-garden` 一致的动态玻璃花园，并让玻璃参数可由使用者自行调节、刷新后保持。
+
+**范围内**：
+
+| 编号 | 事项 | 关键交付 |
+| --- | --- | --- |
+| VIS-01 | 背景复刻 | `static/glass-bg.js` 按原仓库着色器实现全屏 WebGL 玻璃（three.js r180 静态 vendor）；移除画布纸色遮罩；像素比上限 1.75；WebGL 失败回退 `assets/garden-reconstructed.jpg` 静态背景 |
+| VIS-02 | 玻璃设计令牌 | `styles.css` 统一 `--glass-alpha / --glass-blur / --glass-sat`，派生 `--glass-bg/-strong/-soft`；卡片、统计卡、登录玻璃面板、弹窗共用同一套值 |
+| VIS-03 | 浮动调节器 | `app.js` 在全部 13 个页面注入右下角「玻璃效果」面板：不透明度 15%~85%、模糊 0~30px、饱和 100%~220%，支持恢复默认、Esc/点击外部收起，偏好写入 `localStorage.ars_glass_tuner` |
+| VIS-04 | 光照体验 | 鼠标跟随光照强度压至 `0.78 × 0.55 ≈ 0.43`，进出指针平滑过渡；空闲自动光扫保持原仓库轨迹 |
+| VIS-05 | 降级与无障碍 | WebGL2/模块加载失败时移除动态层、保留静态背景；`prefers-reduced-motion` 下冻结时间但仍渲染静止画面；背景层 `aria-hidden`，调节器提供 `aria-label/aria-expanded` 与原生键盘滑杆 |
+| DOC-01 | 文档同步 | 开发文档新增 1.1~1.6 架构章节、3.8 本地接口契约、5.8 验证记录与 P59~P63；启动说明升级 v1.3（6.6、9.5、Q21~Q25、目录与自检）；README 增补界面入口与版本 |
+
+**范围外**：原仓库的 4 种材质预设（夹丝 / 磨砂 / 条纹 / 清透）尚未接入 UI，当前固定默认「夹丝」；不支持背景图上传、按账号同步视觉偏好、服务端保存主题配置。
+
+**完成判定**：13 个页面背景均为同一 WebGL 花园；玻璃卡片可透视背景；右下角面板可实时调节并刷新保持；WebGL 关闭时静态背景可用；业务接口、数据库与既有 e2e 用例不受影响。
+
+## 1. 技术架构与系统设计（v2.5 更新）
 
 | 层 | 选型 | 说明 |
 | --- | --- | --- |
-| 前端 | 原型既有静态页（HTML + 原生 JS） | 复用 ai-resume-prototype 页面与 UI；**运行版本以 `server/src/main/resources/static` 为准**，`static/api.js` 为 fetch 客户端；`ai-resume-prototype/api.js` 保留本地桩仅作设计原型，不参与部署 |
+| 前端 | 静态 HTML + 原生 JS（13 页） | 复用 ai-resume-prototype 页面与 UI；**运行版本以 `server/src/main/resources/static` 为准**，登录 1 页 + 学生端 9 页 + 管理端 3 页，全部加载共享 `app.js`；`static/api.js` 为 fetch 客户端；`ai-resume-prototype/api.js` 保留本地桩仅作设计原型，不参与部署 |
+| 前端视觉层（v2.5） | 原生 CSS 玻璃 + three.js r180 WebGL | `styles.css` 负责设计令牌与玻璃表面；`glass-bg.js`（ES Module）渲染全屏玻璃花园背景；three.js 以 `static/vendor/` 静态引入，**无 npm/打包步骤**；WebGL 不可用时回退静态背景图 |
+| 前端可配置性（v2.5） | 浮动调节器（原生 JS） | `app.js` 在全部页面注入右下角「玻璃效果」面板，调节玻璃不透明度 / 模糊度 / 饱和度；只写 CSS 变量与 `localStorage`，不新增后端接口，不影响业务请求 |
 | 后端 | Spring Boot 3.5.7 + JdbcTemplate | 单体应用，托管前端静态资源于同一进程（默认端口 8080） |
 | 数据库 | MySQL 5.5.15（InnoDB / utf8mb4_general_ci） | **11 张表**（`auth_token`、`sys_config`、v2.0 新增 `user_api_config`）；10 个外键、3 个唯一键、6 个枚举触发器；见 db/schema.sql 与《数据库设计说明》 |
 | 认证 | Token（**v1.7 起持久化到 `auth_token` 表**，12 小时滑动过期，30 秒本地缓存 + 5 分钟续期节流）+ X-Token 请求头 | 密码 PBKDF2-HmacSHA256（120000 次迭代）加密存储；重启后凭证仍有效；禁用账号即删库踢下线 |
@@ -81,7 +103,146 @@
 | 分析口径 | RuleEngine + ResumeTextService | 规则分析、岗位匹配度排序、多简历对比共用同一份简历文本与关键词口径，避免多处结果不一致 |
 | 文件导入 | PDFBox 2.0.30 + JDK zip/SAX | PDF 抽文本；DOCX 直接读 `word/document.xml`（不引入 POI）；TXT 兼容 UTF-8/GBK；仅解析为草稿，不落盘 |
 
-**环境约束（实测记录，下次开发必读）**
+### 1.1 总体架构（v2.5）
+
+系统仍保持「浏览器静态页 + Spring Boot 单体 + MySQL」的三层单体结构，v2.5 只新增浏览器内的视觉层，不增加服务、端口或数据表。
+
+```mermaid
+flowchart TB
+  subgraph B["浏览器（静态资源与 REST 同源）"]
+    P["13 个静态页面"]
+    CSS["styles.css<br/>设计令牌 + 玻璃表面"]
+    APP["app.js<br/>会话 / 图标 / Toast / Modal / 浮动调节器"]
+    API["api.js<br/>fetch 客户端"]
+    BG["glass-bg.js<br/>WebGL 玻璃花园背景"]
+    THREE["three.js r180<br/>vendor 静态模块"]
+    LS["localStorage<br/>ars_session / ars_glass_tuner"]
+  end
+  S["Spring Boot 3.5.7 单体<br/>Controller → Service → DAO"]
+  DB[("MySQL 5.5.15<br/>11 张表")]
+  AI["OpenAI 兼容网关"]
+  EXT["用户自定义 HTTP 接口"]
+
+  P --> CSS
+  P --> APP
+  P --> API
+  APP -->|动态注入 module| BG
+  BG --> THREE
+  APP -->|读写视觉偏好| LS
+  API -->|REST + X-Token| S
+  S --> DB
+  S --> AI
+  S -->|服务端代发| EXT
+```
+
+要点：
+
+- 视觉层（`styles.css`、`app.js` 的调节器、`glass-bg.js`、three.js、背景图）**全部运行在浏览器**；后台仍只有 Spring Boot 一个进程。
+- 背景渲染失败与服务不可用互不影响：WebGL 失败时移除动态层并使用静态背景，业务请求仍正常。
+- 本次未新增/修改任何后端 REST 接口、数据库表、迁移脚本或服务端配置。
+
+### 1.2 前端视觉层模块与依赖
+
+```mermaid
+flowchart LR
+  P["页面 HTML"] --> CSS["styles.css"]
+  P --> APP["app.js"]
+  APP --> T["浮动调节器<br/>app.js 内 IIFE"]
+  T -->|写 :root CSS 变量| CSS
+  T -->|读写 ars_glass_tuner| LS["localStorage"]
+  APP -->|动态注入 module| BG["glass-bg.js"]
+  BG --> THREE["three.js r180"]
+  BG --> IMG["assets/garden-reconstructed.jpg"]
+  CSS --> HERO["assets/glass-garden-bg.jpg<br/>登录页左栏"]
+```
+
+| 模块 | 文件 | 主要职责 | 对外能力 | 依赖 | 不负责 |
+| --- | --- | --- | --- | --- | --- |
+| 页面与壳 | `static/index.html`、`student/*.html`、`admin/*.html` | 页面结构、导航、业务表单与渲染 | 13 个可访问页面 | `styles.css`、`api.js`、`app.js` | 不承载共享逻辑与视觉令牌 |
+| 设计令牌与玻璃表面 | `static/styles.css` | 颜色/字体/圆角/阴影令牌；`.card`、`.stat-card`、`.auth-panel`、`.modal` 的玻璃表面与响应式 | CSS 自定义属性、组件类 | `assets/glass-garden-bg.jpg` | 不发起请求、不读写存储 |
+| 共享 UI 运行时 | `static/app.js` | 图标、会话、Toast、Modal、修改密码、导航初始化；注入背景模块；挂载调节器 | `window.App` | `api.js`、`localStorage` | 不包含业务接口实现 |
+| 动态背景 | `static/glass-bg.js` | 创建全屏 WebGL 层、生成法线高度场、着色器渲染、指针光照、尺寸/可见性/上下文丢失处理 | 全屏背景画布 | `vendor/three.module.js`、`vendor/three.core.js`、`assets/garden-reconstructed.jpg` | 不修改页面内容、不访问后端 |
+| 浮动调节器 | `app.js` 内 IIFE | 面板 DOM、3 个滑杆、读数、恢复默认、持久化、Esc/外部点击收起 | 写 `:root` CSS 变量与 `ars_glass_tuner` | DOM、`styles.css` | 不直接操作 WebGL 着色器 |
+| 第三方渲染 | `static/vendor/three.module.js`、`three.core.js` | WebGL 渲染器与数学/纹理能力（r180） | ES Module | 无 | 不包含业务逻辑 |
+| 静态资产 | `static/assets/` | 花园背景原图、登录页左栏背景图 | 图片资源 | 无 | 不参与部署脚本 |
+
+依赖方向为单向：页面 → 共享脚本/样式 → 背景模块/three.js；`glass-bg.js` 不反向依赖 `app.js`，两者仅通过 CSS 变量与 `localStorage` 间接协作，无循环依赖。
+
+### 1.3 关键数据流
+
+**业务请求链（未变化）**：页面操作 → `api.js` 统一 `fetch`（自动带 `X-Token`）→ Spring Boot Controller → Service/DAO → MySQL；AI 分析与自定义 API 由服务端访问外部接口。401 清会话跳登录，403 返回业务错误。
+
+**背景渲染链（v2.5）**：
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant P as 页面
+  participant A as app.js
+  participant G as glass-bg.js
+  participant T as three.js r180
+  participant C as Canvas / GPU
+  P->>A: 解析并执行共享脚本
+  A->>A: 读取 ars_glass_tuner 并写入 :root CSS 变量
+  A->>A: 挂载右下角调节器
+  A->>G: 动态注入 module 脚本
+  G->>T: import 渲染器
+  G->>G: 加载花园图 + 生成 1024² 高度/法线数据
+  G->>C: 创建全屏正交面与 ShaderMaterial
+  loop 每帧 requestAnimationFrame
+    G->>C: 更新 uLight / uTime / uLightPower 后渲染
+  end
+  P->>G: pointermove / resize / visibilitychange
+  G->>C: 调整光位、重设尺寸或暂停渲染
+```
+
+- 首帧前先应用已保存的玻璃偏好，避免页面先闪默认值；背景层加载完成后以 0.9s 淡入。
+- 鼠标移动时，光位按 18/s 的系数追踪指针，光照强度平滑降到 55%；指针离开窗口后恢复自动光扫（7.55s 循环轨迹）与原亮度。
+- 页面隐藏时取消 `requestAnimationFrame`，恢复可见时重置计时并继续；WebGL 上下文丢失时隐藏画布，恢复后重新显示并继续渲染。
+- 初始化失败（无 WebGL2、模块加载失败、纹理失败）时移除整个动态层，`body` 上的花园原图 + 暗色遮罩作为兜底。
+
+**玻璃调节链（v2.5）**：拖动滑杆 → 更新内存状态与读数 → 写 `:root` 的 `--glass-alpha / --glass-blur / --glass-sat` → 浏览器重新计算所有玻璃表面的 `background` 与 `backdrop-filter` → 写入 `localStorage.ars_glass_tuner`。刷新或跳转页面时由 `app.js` 在挂载前回放同一流程；点击「恢复默认」写回 52% / 9px / 148% 并持久化。
+
+### 1.4 玻璃设计令牌契约
+
+| CSS 变量 | 默认值 | 面板可调范围 | 派生与消费位置 |
+| --- | --- | --- | --- |
+| `--glass-alpha` | `.52` | 15%~85% | 玻璃白色填充的 alpha；`.card`、`.stat-card` 通过 `--glass-bg` 使用 |
+| `--glass-blur` | `9px` | 0~30px | `.card`、`.stat-card`、`.auth-panel`；`.modal` 使用 `calc(var(--glass-blur) + 5px)` |
+| `--glass-sat` | `148%` | 100%~220% | 卡片、统计卡、登录面板、弹窗的 `backdrop-filter: saturate(...)`；侧栏、Toast 等保留各自固定值 |
+| `--glass-bg` | `rgba(255,255,255,var(--glass-alpha))` | 派生 | `.card`、`.stat-card` 主填充 |
+| `--glass-bg-strong` | `calc(var(--glass-alpha) + .18)` | 派生 | `.modal` 弹窗填充 |
+| `--glass-bg-soft` | `calc(var(--glass-alpha) - .14)` | 派生 | `.card-foot`、`.card--quiet` |
+
+- 登录页右侧 `.auth-panel` 使用 `calc(var(--glass-alpha) - .2)`，保证表单区域比普通卡片略透明。
+- 边框、内侧高光、外圈描边与阴影（`--glass-border/--glass-edge/--glass-ring/--glass-shadow`）为固定令牌，不随面板变化。
+- alpha 计算结果超出 `0~1` 时由浏览器截断；调节器本身将不透明度上限限制为 85%，避免弹窗完全失去可读性。
+- 不支持 `backdrop-filter` 的浏览器按既有 `@supports not` 规则退化为高不透明度纸色表面，文字可读性优先。
+
+### 1.5 非功能性设计与关键决策
+
+| 维度 | 设计 | 验证或说明 |
+| --- | --- | --- |
+| 性能 | 设备像素比上限 1.75；高度/法线贴图只在初始化时生成一次（1024²）；页面隐藏暂停 RAF；指针监听 `passive`；three.js 与背景图均为本地静态资源 | Edge headless（SwiftShader）1440×900 实渲染通过；无额外网络请求 |
+| 兼容性 | 运行背景需要 WebGL2 + ES Module；`backdrop-filter` 不支持时退化为不透明表面；无 npm/构建步骤 | Edge 实测通过；Chrome/Firefox/Safari 现代版本均满足；旧浏览器只失去动态背景，不影响业务 |
+| 可用性与降级 | WebGL/模块/纹理任一失败 → 移除动态层，使用 `body` 静态花园图 + 暗色遮罩；`prefers-reduced-motion` → 时间冻结但仍渲染静止画面，指针光照仍可用 | 与 `glass-garden` 原仓库的降级思路一致；背景失败不阻塞登录与业务 |
+| 可访问性 | 背景层 `aria-hidden` 且 `pointer-events:none`；调节按钮有 `aria-label/aria-expanded`；滑杆为原生 `input[type=range]`，支持键盘；Esc 与点击外部收起 | 面板文案、读数与单位可见；移动端右下角按钮上移避开 Toast |
+| 安全与隐私 | 背景与 three.js 全部本地加载，不请求外部 CDN；`localStorage` 只保存视觉偏好与会话，不保存密钥或业务数据；本次不新增后端接口 | 与既有会话键 `ars_session` 分离；清理站点数据即可恢复默认 |
+| 可维护性 | 玻璃参数集中在 `:root`；页面不写各自的玻璃样式；背景实现集中在单文件 `glass-bg.js`；three.js 通过替换 `vendor/` 升级 | 修改默认值只需改令牌或 `defaults`/`POINTER_LIGHT_SCALE` |
+| 可观测性 | 背景初始化失败 `console.warn` 后降级；WebGL 上下文丢失/恢复有事件处理；无埋点、无外部上报 | 页面走查以 `Runtime.exceptionThrown = 0` 为通过标准 |
+
+**关键设计决定**：
+
+| 编号 | 决定 | 依据 | 影响 / 代价 |
+| --- | --- | --- | --- |
+| ADR-UI-01 | 动态背景按 `glass-garden` 原仓库着色器实现，并移除画布上的纸色遮罩 | 用户要求复刻原仓库观感；遮罩会显著冲淡绿色与网格纹理 | 背景对比更强；正文可读性由玻璃填充与调节器兜底 |
+| ADR-UI-02 | three.js r180 以 `static/vendor/` 静态引入，不引入 npm/构建链 | 课程演示要求双击启动、部署简单 | vendor 约 2MB；升级需手工替换并回归 |
+| ADR-UI-03 | 玻璃偏好只存 `localStorage`，不新增后端接口 | 属于单浏览器展示偏好，无需跨设备同步，也不应污染业务接口与数据库 | 换浏览器/设备不继承；清站点数据后回到默认 |
+| ADR-UI-04 | 鼠标跟随时光照强度乘以 0.55 | 用户反馈悬浮时高光过亮，软箱会盖住内容 | 与原仓库略有差异；常量可调，空闲光扫保持原样 |
+| ADR-UI-05 | 材质固定默认「夹丝」，暂不接入 4 种预设 UI | 先保证与原仓库初始画面一致，控制本次变更范围 | 磨砂/条纹/清透需后续扩展着色器 `uPreset` 与面板 |
+| ADR-UI-06 | WebGL 失败或减少动态效果时使用静态画面 | 保证低配机、远程桌面与答辩现场都能稳定展示 | 静态背景没有交互光效，但业务功能完整 |
+
+### 1.6 环境约束（实测记录，下次开发必读）
 
 - 本机 MySQL 3306 端口实际为 **5.5.15**（并非 8.0；8.0 目录下的 mysql.exe 仅作客户端使用）。
   - JDBC 驱动锁定 mysql-connector-java **5.1.49**（Connector/J 8.x 不支持 5.5 服务端）。
@@ -108,6 +269,9 @@
 | 管理端 | FR-ADMIN-01/02、FR-STAT-01 | ✅ 已完成 | 启禁用（禁自身拒绝、禁用即踢下线）、任务只读元信息、统计一致 |
 | 质量与反馈看板 | FR-STAT-02 | ✅ 已完成 | 反馈有用率/覆盖率、方式分布与均分、降级次数、Top 8 缺失关键词、系统状态真实化 |
 | 前端接入后端 | — | ✅ 已完成（v1.1） | `static/api.js` 为 fetch 客户端；401 清会话跳登录 |
+| 动态玻璃背景（v2.5） | 非功能 / 界面一致性 | ✅ 已完成 | 13 页共用 three.js r180 全屏着色器；无纸色遮罩；WebGL 失败回退静态花园图；`prefers-reduced-motion` 静止渲染 |
+| 玻璃设计令牌（v2.5） | 非功能 / 界面一致性 | ✅ 已完成 | `--glass-alpha/.52`、`--glass-blur/9px`、`--glass-sat/148%`；卡片、统计卡、登录面板、弹窗同一套值 |
+| 玻璃效果调节器（v2.5） | 非功能 / 可配置性 | ✅ 已完成 | 全部 13 页右下角浮动面板；3 滑杆 + 恢复默认；写入 `localStorage.ars_glass_tuner`，刷新与跨页保持 |
 | 岗位匹配度排序 | FR-JOB-02（选做） | ✅ 已完成 | 覆盖率评分、倒序排列、命中/缺失关键词、越权拒绝 |
 | 多简历对比 | FR-JOB-03（选做） | ✅ 已完成 | 同岗位 2~3 份简历对比、最匹配/最完整标记、数量与归属校验 |
 | 敏感信息脱敏提醒 | FR-RESUME-03（选做） | ✅ 已完成 | 手机号/身份证号/银行卡号命中、只返回脱敏结果、不阻断保存 |
@@ -134,6 +298,8 @@
 | 选做剩余项 | — | ✅ 无 | 需求所列 5 项选做均已完成 |
 
 ## 3. 接口清单（与前端约定：{code:0,data} / {code:1,message}）
+
+> v2.5 说明：本节的 REST 接口清单与 v2.4 一致，**未新增或修改任何后端接口**；本次新增的前端本地配置契约（`localStorage`）见 3.8。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -468,6 +634,30 @@ CREATE TABLE IF NOT EXISTS sys_config (
 
 **已知边界**：不做内网地址黑名单（课程演示需要访问 `localhost` 与内网网关，故允许私网地址）；生产环境应补 SSRF 防护（解析后校验 IP、禁止链路本地与元数据地址）；不落调用历史，排障依赖页面即时结果与后端 debug 日志；请求头加密沿用本机密钥文件，多实例部署需共享同一把主密钥。
 
+### 3.8 前端视觉层本地接口（v2.5）
+
+本次变更**不新增、不修改后端 REST 接口**，也不涉及数据库与迁移脚本。视觉层对外的接口只有两类：CSS 自定义属性（契约见 1.4）与浏览器 `localStorage`。
+
+**localStorage 键**
+
+| 键 | 写入方 | 读取方 | 值结构 | 生命周期 |
+| --- | --- | --- | --- | --- |
+| `ars_session` | `api.js` 登录成功后 / `app.js` 修改密码后更新 token | `api.js`、`app.js` | `{"id","account","name","role","token"}` | 登录写入；登出或 401 时清除；与视觉层无关 |
+| `ars_glass_tuner` | `app.js` 浮动调节器 | `app.js` 每次页面加载 | `{"alpha":52,"blur":9,"sat":148}` | 调节滑杆或恢复默认时写入；清理站点数据后删除 |
+
+**`ars_glass_tuner` 字段约束**
+
+| 字段 | 类型 | 取值 | 默认 | 越界/异常处理 |
+| --- | --- | --- | --- | --- |
+| `alpha` | number | 15~85（整数，表示百分比） | 52 | 非数字回退默认；超界按上下限收敛 |
+| `blur` | number | 0~30（整数，单位 px） | 9 | 同上 |
+| `sat` | number | 100~220（整数，表示百分比） | 148 | 同上 |
+
+- JSON 解析失败、值为空或不是对象时忽略整份配置，使用默认值；未知字段（例如旧版本遗留的 `veil`）直接忽略，不参与计算。
+- 偏好按「浏览器 + 站点来源」隔离，不随账号同步，也不会上传服务端；清理站点数据或点击「恢复默认」均可回到默认。
+- 调节器不暴露全局 API；`window.App` 的既有方法与签名不变。背景模块 `glass-bg.js` 无公开接口，只通过 DOM 类名 `.glass-garden-bg` / `.glass-garden-canvas` 与样式协作。
+- 兼容旧版本：若浏览器里残留旧版调节项，加载时会按上表重新收敛，不会因字段缺失导致脚本异常。
+
 ## 4. 技术问题与解决方案记录
 
 | # | 问题 | 解决方案 | 状态 |
@@ -530,8 +720,13 @@ CREATE TABLE IF NOT EXISTS sys_config (
 | P56 | TXT 带 UTF-8 BOM 时首行残留 `U+FEFF`，姓名识别结果带不可见字符 | `decodeText` 解码后剥离 BOM；补单元测试与 e2e 用例 | ✅ 已解决 |
 | P57 | 网关偶发 429/5xx 时一次失败即终止（自定义 API 有重试，AI 调用没有，策略不一致） | `postChat` 对 429/5xx 重试 1 次（间隔 300ms），超时与 4xx 不重试，避免突破 30 秒阈值 | ✅ 已解决 |
 | P58 | `ai.ocr-dpi`、`ai.ocr-max-pages` 只有下限没有上限，配置成 1200 DPI / 500 页会 OOM 或长时间占用线程 | DPI 钳制 96~300、页数钳制 1~20；补「配置越界被钳制」单元测试 | ✅ 已解决 |
+| P59 | 动态背景上方叠加纸色遮罩（`linear-gradient` + 白色 alpha）导致 glass-garden 画面发灰、网格与柔光箱几乎不可见 | 移除 `.glass-garden-bg::after` 与 `body` 上的纸色渐变，画布直接输出原仓库着色器结果；可读性交给玻璃卡填充与调节器 | ✅ 已解决（v2.5） |
+| P60 | 静态兜底背景使用另一张预渲染图（`glass-garden-bg.jpg`），与 WebGL 主背景观感不一致 | `body` 兜底统一为 `assets/garden-reconstructed.jpg` + 原仓库同款暗色遮罩，WebGL 失败时仍保持同一张花园图 | ✅ 已解决（v2.5） |
+| P61 | 玻璃模糊 18px、白色填充 72%，背景完全糊成一片，用户无法看到后面的绿色花园 | 令牌下调为模糊 9px / 填充 52%（派生 strong/soft），并提供右下角调节器实时调整透明度、模糊与饱和度 | ✅ 已解决（v2.5） |
+| P62 | 鼠标跟随光照把柔光箱高光固定在指针下，悬浮时整页明显过亮，甚至盖住卡片文字 | 指针激活时 `uLightPower` 目标值降为默认的 55%（0.78→约 0.43），按 6/s 平滑过渡；移出窗口恢复原亮度 | ✅ 已解决（v2.5） |
+| P63 | `prefers-reduced-motion` 直接 `display:none` 隐藏背景，且低配机/远程桌面无 WebGL2 时背景消失 | 减少动态时冻结 `uTime` 但仍渲染静止画面；WebGL 初始化失败时移除动态层，保留静态花园图，业务不受影响 | ✅ 已解决（v2.5） |
 
-## 5. 测试记录（2026-10-25）
+## 5. 测试记录（2026-10-25 ~ 2026-11-22）
 
 ### 5.1 端到端自动化测试
 
@@ -615,7 +810,7 @@ CREATE TABLE IF NOT EXISTS sys_config (
 
 ### 5.7 v2.0 / v2.1 自定义 API 测试记录（2026-11-16）
 
-**端到端**：`cd ai-resume-system/server/scripts && python e2e_test.py` → **136/136 通过**（规则模式；AI 模式下 OCR 4 项与模型清单 1 项不再跳过，约 141 项）。
+**端到端**：`cd ai-resume-system/server/scripts && python e2e_test.py` → **136/136 通过**（v2.0/v2.1 阶段结果；v2.4 回归已扩至 **155/155**。规则模式；AI 模式下 OCR 4 项与模型清单 1 项不再跳过，约 141 项）。
 
 - 新增覆盖按前缀分组（共 39 项：CUSTOM 37 + 前端 2）：
   - `CUSTOM-API-01`（20 项）：页面可访问与 api.js 能力、未登录 401、列表与上限、新建、字段落库、重名拒绝、6 类校验拒绝（方法/协议/托管头/number 参数/JSON 体/标签上限）、关键字/分组/标签过滤、更新、复制命名、删除清理；
@@ -635,6 +830,23 @@ CREATE TABLE IF NOT EXISTS sys_config (
 - 集成测试数据统一 `IT-API-` 前缀，开始与结束自动清理，不影响演示账号与其它配置。
 - 累计：单元 29（v1.9）+ 27（v2.0/v2.1）= **56**；集成 7（v1.9）+ 10（v2.0/v2.1）= **17**。
 
+### 5.8 v2.5 前端视觉层验证（2026-11-22）
+
+**方式**：用 `python -m http.server` 托管 `server/src/main/resources/static`，Edge headless（SwiftShader 软件 WebGL）以 1440×900 渲染登录页与工作台；不启动 Spring Boot/MySQL，页面业务接口返回 404 属预期，不计入失败。
+
+| 检查项 | 结果 |
+| --- | --- |
+| 登录页背景 | 通过：绿色花园、夹丝网格与柔光箱高光可见，画布上方无纸色遮罩 |
+| 学生工作台背景 | 通过：卡片后方可透视玻璃纹理，统计卡/图表/标题正常渲染 |
+| 调节器入口 | 通过：右下角 46×46 圆形按钮，`aria-label="调整玻璃效果"`，带滑杆图标 |
+| 面板展开 | 通过：标题「玻璃效果」、3 个滑杆（玻璃不透明度 / 模糊度 / 饱和度）与「恢复默认」；无历史偏好时读数为 52% / 9px / 148%，有历史偏好时回放保存值 |
+| 实时调节 | 通过：不透明度拖到 77% 时 `--glass-alpha` 由 0.52 变为 0.77，登录页 `.auth-panel` 背景 alpha 由 0.32 变为 0.57 |
+| 恢复默认 | 通过：读数回到 52% / 9px / 148%，CSS 变量同步回默认，`localStorage` 写回 `{"alpha":52,"blur":9,"sat":148}` |
+| 刷新与跨页 | 通过：刷新后按钮仍在、面板可展开，偏好保持；历史遗留字段（如 `veil`）被忽略且不报错 |
+| 控制台 | 通过：页面无 JS 异常；背景模块加载成功（请求 `glass-bg.js`、`garden-reconstructed.jpg`、`three.*.js` 均 200） |
+
+**说明**：本次是纯前端视觉层变更，未新增自动化单元测试；业务回归仍以既有 e2e **155/155**（v2.4 实测；v2.5 未改业务逻辑）、单元 **56/56**、集成 **17/17** 为基线。修改 `static/` 后必须按第 7 章重新编译并重启，浏览器硬刷新后生效。
+
 ## 6. 待处理事项（下次开发入口）
 
 - [x] 模型效果评测：`model_eval.py` 已产出评分一致性、建议质量、多模型对比基线，见 5.5 与《模型评测报告》。
@@ -643,7 +855,7 @@ CREATE TABLE IF NOT EXISTS sys_config (
 - [x] 扫描件与图片 OCR：图片 2.0s、扫描件 PDF 2.9s；未配置视觉模型时明确提示。
 - [x] 模型选择与自定义模型（FR-ADMIN-03）：84 个网关模型 + 自定义 ID，`sys_config` 持久化。
 - [x] AI 运行期降级：服务不可达时自动切规则模式并标注原因，已通过 AI-07/08。
-- [x] 质量与反馈统计（FR-STAT-02）：后台看板已上线，已纳入 136/136 回归。
+- [x] 质量与反馈统计（FR-STAT-02）：后台看板已上线，已纳入业务回归（v2.4 实测 e2e 155/155）。
 - [x] 数据库审查问题：DR-001~DR-007 关闭，DR-008/010 暂缓，DR-009 不适用；详见审查报告第七章。
 - [x] 选做项：岗位匹配度排序、多简历对比、多格式简历导入、扫描件 OCR、模拟面试题、敏感信息提醒——全部完成。
 - [x] AI 厂商选择与配置（v1.9，FR-ADMIN-03 扩展）：11 个预置厂商 + 自定义地址 + 加密密钥 + 保存前连通性测试 + 即时生效；历史配置启动自动迁移。
@@ -651,6 +863,10 @@ CREATE TABLE IF NOT EXISTS sys_config (
 - [x] 文档同步（v1.9）：启动说明新增第 7 章「AI 模型厂商配置」；本文新增 3.5 模块结构与 5.6 测试记录；README 增补配置入口。
 - [x] 学生端自定义 API（v2.0，EXT-API-01~05）：配置 CRUD + 在线测试 + 服务端代发调用 + 控制台页面 + 前端离线兜底；e2e 新增 39 项、单元/集成 37 项、走查扩至 12 页并新增截图 09。
 - [x] 请求头值加密（v2.1，EXT-API-06）：`enc:v1:` 密文落库、敏感头掩码回显、`keep` 沿用、历史明文启动迁移；实测库内无明文，编辑保存后调用仍能带原凭据。
+- [x] 前端玻璃视觉层（v2.5，VIS-01~05）：按 `glass-garden` 原仓库着色器复刻全屏 WebGL 背景，移除纸色遮罩；玻璃令牌统一并可调；全部 13 页右下角调节器（3 滑杆 + 恢复默认 + 本地持久化）；鼠标跟随光照压暗 55%；WebGL/减少动态场景降级。
+- [ ] 可选后续增强（不阻塞当前版本）：
+  - 将原仓库的 4 种材质预设（夹丝 / 磨砂 / 条纹 / 清透）与浮雕、扩散参数接入浮动面板；
+  - 若需要跨设备同步视觉偏好，再评估是否新增用户级主题配置接口（当前明确不做，避免污染业务接口）。
 - [ ] 待确认项跟踪（不阻塞当前版本）：
   - **自定义 API 的需求编号与验收口径**：需求分析说明书 v0.8 未收录该功能，本文暂记 `EXT-API-01~05`；是否纳入正式需求、是否需要调用历史留存，待教师/项目负责人确认后在需求文档补编号与 AC；
   - BR-RESUME-01 必填口径：实现与原型一致（教育、项目各至少 1 条），需求文档标注【待确认】；
@@ -685,7 +901,7 @@ AI_API_KEY=<your-key> mvn spring-boot:run \
 
 # 4) 回归测试
 cd ai-resume-system/server/scripts
-python e2e_test.py          # 主流程接口级 136 项（含并发、Token、DOC/OCR、模型设置、自定义 API）
+python e2e_test.py          # 主流程接口级 155 项（v2.4 实测；含并发、Token、DOC/OCR、模型设置、自定义 API）
 node browser_check.js       # 页面级走查 12 页（含文件导入/多简历对比/API 控制台/模型设置，截图 01~09）
 python ai_e2e_test.py       # AI 链路联调 9 项（自动启动 8081 应用 + 8099 Mock AI，结束自动关闭）
 AI_API_KEY=<your-key> python ai_real_test.py   # 真实供应商验证 7 项（8081 + 真实模型）
@@ -695,7 +911,7 @@ AI_API_KEY=<your-key> python model_eval.py     # 模型效果评测（一致性 
 cd ai-resume-system/server
 mvn test "-Dtest=AiVendorTest,AiKeyCipherTest,AiPropertiesTest,AiSettingsServiceTest,AiVendorConfigIntegrationTest" "-DfailIfNoTests=false"
 
-# 4.2) v2.0 自定义 API：单元 21 项 + 集成 9 项（集成需本机 MySQL）
+# 4.2) v2.0/v2.1 自定义 API：单元 27 项 + 集成 10 项（集成需本机 MySQL）
 mvn test "-Dtest=UserApiConfigServiceTest,UserApiInvokeServiceTest,UserApiConfigIntegrationTest" "-DfailIfNoTests=false"
 
 # 5) 修改后端或 static 资源后必须重新编译（服务从 target/classes 读取静态文件）
@@ -712,6 +928,14 @@ ai-resume-system/
       application.yml    数据源、Token TTL、AI 默认配置、OCR 配置、multipart 限制（密钥走环境变量）
       application-ai.yml AI 模式 profile（真实 endpoint/model、OCR 模型，密钥仅读 AI_API_KEY）
       static/            前端页面（api.js 为 fetch 实现，含 importFile/compare/aiModels/aiVendors/testAiSettings/saveAiSettings/Custom）
+        styles.css                         设计令牌 + 玻璃表面（--glass-alpha/blur/sat），v2.5
+        app.js                             共享 UI 壳 + 右下角玻璃效果调节器（v2.5）+ 注入背景模块
+        glass-bg.js                        全屏 WebGL 玻璃花园背景（three.js r180，v2.5）
+        vendor/three.module.js             three.js r180 主模块（静态引入，无构建）
+        vendor/three.core.js               three.js r180 核心实现
+        assets/garden-reconstructed.jpg    WebGL 与静态兜底共用的花园原图（1200×1024）
+        assets/glass-garden-bg.jpg         登录页左栏背景图
+        index.html                         登录 / 注册页（加载同一套玻璃令牌与调节器）
         student/compare.html               多简历对比页（FR-JOB-03）
         student/api-console.html           自定义 API 控制台（v2.0：列表/筛选/弹窗/测试/调用/代码示例）
         admin/dashboard.html               概览 + 质量看板 + AI 模型设置（厂商下拉/地址/密钥/模型，FR-STAT-02/FR-ADMIN-03）
@@ -743,10 +967,10 @@ ai-resume-system/
         AiSettingsServiceTest.java          单元 12 项：校验/探测/兼容（Mockito）
         AiVendorConfigIntegrationTest.java  集成 7 项：真实 MySQL 读写与迁移隔离
       customapi/
-        UserApiConfigServiceTest.java       单元 14 项：校验/上限/归属/复制/参数组装
+        UserApiConfigServiceTest.java       单元 20 项：校验/上限/归属/复制/参数组装/请求头加密
         UserApiInvokeServiceTest.java       单元 7 项：拼接/重试/超时/截断/掩码
-        UserApiConfigIntegrationTest.java   集成 9 项：真实 MySQL + HttpServer
-    scripts/e2e_test.py  端到端验收测试（136 项，含内置 8099 Mock 目标服务）
+        UserApiConfigIntegrationTest.java   集成 10 项：真实 MySQL + HttpServer
+    scripts/e2e_test.py  端到端验收测试（155 项，含内置 8099 Mock 目标服务）
     scripts/browser_check.js  浏览器走查（Edge headless + CDP，含文件上传、API 控制台与模型设置）
     scripts/ai_e2e_test.py    AI 链路联调（自动拉起 8081 应用与 Mock）
     scripts/ai_real_test.py   真实供应商验证（需 AI_API_KEY，7 项）
@@ -769,6 +993,17 @@ ai-resume-system/
 - 数据库迁移脚本只执行一次（按 v1.6 → v1.9 顺序）；`schema.sql` 含触发器，必须通过 mysql 客户端整体执行（`DELIMITER` 生效）。
 - 数据库字段/约束/枚举映射见《数据库设计说明-AI简历优化系统.md》。
 
+### 7.2 文档一致性校验（v2.5）
+
+| 校验项 | 结果 |
+| --- | --- |
+| 版本链 | 开发文档 v2.5 ↔ 启动说明 v1.3 ↔ README 中的版本引用（开发文档 v2.5 / 数据库 v1.3）一致 |
+| 关键数值 | `--glass-alpha/.52`、`--glass-blur/9px`、`--glass-sat/148%`、面板范围 15~85 / 0~30 / 100~220、`POINTER_LIGHT_SCALE/0.55`、`pixelRatio/1.75` 与代码逐项一致 |
+| 结构完整性 | 开发文档 1.1~1.6、3.8、5.8、P59~P63 与启动说明 6.6、9.5、Q21~Q25 均已落地，交叉引用（1.4、3.8、5.8、6.6、第 7 章）有效 |
+| 过时描述 | 已移除「背景遮罩」旧调节项与 4 滑杆描述；历史 136/136 已标注为阶段口径，当前基线统一为 v2.4 实测 155/155 |
+| 接口与数据 | 明确记录 v2.5 未新增/修改 REST 接口、数据库表、迁移脚本或服务端配置；新增契约仅为 CSS 变量与 `localStorage` |
+| Markdown 格式 | 表格列数与代码围栏通过脚本检查；表格内转义竖线写法符合 Markdown 规范 |
+
 ## 8. 变更记录
 
 | 日期 | 内容 |
@@ -787,3 +1022,5 @@ ai-resume-system/
 | 2026-11-16 | **v2.0**：学生端新增「API 控制台」与自定义 API（EXT-API-01~05）——`user_api_config` 表（11 表/10 外键）、配置 CRUD + 分组/标签筛选 + 复制、草稿测试与已存调用、服务端代发（超时/重试/64KB 截断/托管头拦截/敏感头掩码）、`student/api-console.html` 页面、`Api.Custom` 离线兜底与 `invokeByName`；修复插入取主键改 `GeneratedKeyHolder`（P44）、列表列宽溢出（P45）、走查在规则模式误失败（P46）、新增用例归属断言错误（P47）、演示简历缺失（P48）；e2e **131/131**（新增 34 项）、单元 **50/50**、集成 **16/16**、走查 **12 页** 0 异常并新增截图 09 |
 | 2026-11-17 | **v2.2**：按全项目审查结论修复 OCR 与导入链路的 6 个缺陷（P51~P56）——JPG 误按 PNG 发送、直接上传图片缺归一化、扫描件判定阈值过低、页数截断无提示、单页失败导致整体失败、TXT BOM 未剥离；补充 429/5xx 单次重试（P57）、OCR 报文字段与前端超时/耗时显示、DPI 与页数钳制；新增 `ResumeImportServiceTest`/`ResumeOcrServiceTest` 共 **16 项**单元测试（本机 JDK17 直编运行 16/16 通过，无需 AI 密钥）；e2e 新增 BOM 与 JPG 两项用例（待具备 MySQL + 密钥的环境执行确认）；启动说明补充「扫描件识别的能力与限制」 |
 | 2026-11-17 | **v2.3**：新增 FR-RESUME-06 简历删除（单份 / 批量 ≤50）与导出（Markdown、纯文本），删除前先清 `analysis_task` 以满足 RESTRICT 外键，删除语句带 `user_id` 防越权；新增 FR-USER-03 修改密码，改后吊销该用户全部旧凭证并返回新 token；学生端简历卡片新增导出 / 删除按钮与批量选择，导航用户区新增改密入口（`app.js` 统一注入，全部页面生效）；补充 `ResumeServiceTest`（9 项）、`AuthControllerPasswordTest`（5 项），累计 **30 项单元测试本机直跑 30/30**；e2e 新增 13 项（导出/删除 6 项、改密 7 项）；需求说明书升级 v0.10，开发文档新增 3.6 节接口说明 |
+| 2026-11-18 | **v2.4**：修复环境重置后的一键启动链路（P 见页首 v2.4 说明）——自动探测 JDK 17+/Maven/MySQL、GBK 编码与 `chcp 936`、原生 `timeout/choice`、控制台 GBK 日志；补充 404/405 语义；回归 e2e **155/155**。不改业务逻辑、接口契约与数据库 |
+| 2026-11-22 | **v2.5**：前端玻璃视觉层——按 `github.com/Johnlzx/glass-garden` 原仓库着色器复刻全屏 WebGL 背景（three.js r180 vendor 静态引入），移除纸色遮罩，像素比上限 1.75；玻璃令牌统一为 `--glass-alpha/.52`、`--glass-blur/9px`、`--glass-sat/148%` 并派生 strong/soft；新增全部 13 页右下角「玻璃效果」调节器（3 滑杆 + 恢复默认 + `localStorage.ars_glass_tuner`）；鼠标跟随光照压暗 55%；WebGL 失败/减少动态场景使用静态花园图；记录 P59~P63，新增 1.1~1.6 架构章节与 3.8 本地接口契约；同步更新启动说明 v1.3（6.6 / 9.5 / Q21~Q25 / 自检）与 README；后端接口、数据库与部署进程无变化 |

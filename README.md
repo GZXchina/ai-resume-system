@@ -5,6 +5,7 @@
 - 学生端：简历管理（含**删除 / 批量删除**）、岗位匹配度、AI 分析建议、版本对比、敏感信息提醒、模拟面试题、文件导入（PDF/DOCX/DOC/TXT/图片，扫描件 OCR）、**简历导出（Markdown）**、**API 控制台（自定义 API）**
 - 通用：**修改密码**（修改后其他设备的登录立即失效）
 - 管理端：用户管理、任务监管、质量与反馈看板、AI 模型设置
+- 界面：毛玻璃视觉 + WebGL 动态玻璃花园背景；右下角「玻璃效果」面板可实时调节玻璃不透明度 / 模糊 / 饱和度（v2.5）
 
 ## 目录结构
 
@@ -17,14 +18,15 @@ ai-resume-system-repo/
 ├─ docs/                          全部交付文档与截图
 │  ├─ 项目启动说明-AI简历优化系统.md    环境要求、导库、启动、验证、FAQ（先看这份）
 │  ├─ 需求分析说明书-AI简历优化系统.md  v0.8 需求基线
-│  ├─ 项目开发文档-AI简历优化系统.md    v2.0 进度 / 接口 / AI 厂商配置 / 自定义 API / 测试
-│  ├─ 数据库设计说明-AI简历优化系统.md  v1.2 数据字典（11 表）
+│  ├─ 项目开发文档-AI简历优化系统.md    v2.5 进度 / 架构 / 接口 / 测试
+│  ├─ 数据库设计说明-AI简历优化系统.md  v1.3 数据字典（11 表）
 │  ├─ 数据库设计审查报告-AI简历优化系统.md
 │  ├─ 模型评测报告-AI简历优化系统.md
 │  └─ screenshots/                 走查截图 01~09
 ├─ ai-resume-system/
 │  ├─ db/          schema.sql、data.sql、5 个迁移脚本（v1.6~v2.0）
-│  └─ server/      Spring Boot 工程（src/main/resources/static 为运行版前端）
+│  └─ server/      Spring Boot 工程
+│      ├─ src/main/resources/static/  运行版前端（styles.css、app.js、glass-bg.js、vendor/three r180、assets/）
 │      └─ scripts/ e2e / Mock / 真实 AI / 评测 / 页面走查脚本 + fixtures 素材
 └─ ai-resume-prototype/            早期设计原型（仅设计基线，不参与部署）
 ```
@@ -89,6 +91,16 @@ mvn spring-boot:run \
 
 细节见 [项目启动说明 · 第 8 章](docs/项目启动说明-AI简历优化系统.md)。
 
+## 界面与玻璃效果（v2.5）
+
+页面背景由 three.js r180 全屏 WebGL 着色器渲染（按 `glass-garden` 原仓库实现），卡片、统计卡、登录玻璃面板与弹窗共用一套 CSS 令牌。全部 13 个页面右下角都有圆形「玻璃效果」按钮，可实时调节：
+
+- 玻璃不透明度 15%~85%（默认 52%）
+- 模糊度 0~30px（默认 9px）
+- 饱和度 100%~220%（默认 148%）
+
+偏好保存在 `localStorage.ars_glass_tuner`，刷新与跨页保持；「恢复默认」一键还原。WebGL2 不可用或系统开启「减少动态效果」时自动回退静态花园图 / 静止画面，不影响业务。细节见 [项目启动说明 · 6.6](docs/项目启动说明-AI简历优化系统.md)。
+
 | 角色 | 账号 | 密码 |
 | --- | --- | --- |
 | 学生 | `linzhiyuan` | `123456` |
@@ -98,7 +110,7 @@ mvn spring-boot:run \
 
 ```bash
 cd ai-resume-system/server/scripts
-python e2e_test.py          # 接口级 136 项（含自定义 API 与请求头加密）
+python e2e_test.py          # 接口级 155 项（v2.4 实测；v2.5 未改业务逻辑）
 node browser_check.js       # 页面走查 12 页，截图 01~09 写入 docs/screenshots
 python ai_e2e_test.py       # AI 链路 Mock 9 项
 AI_API_KEY='密钥' python ai_real_test.py   # 真实供应商 7 项（可选）
@@ -114,7 +126,7 @@ mvn test "-Dtest=UserApiConfigServiceTest,UserApiInvokeServiceTest,UserApiConfig
 
 - MySQL 实为 **5.5.15**，驱动锁定 `mysql-connector-java 5.1.49`，导入 SQL 必须带 `--default-character-set=utf8mb4`。
 - JDK 25 环境下靠 `maven.compiler.release=17` 编译，运行需 JDK 17+。
-- 修改 `src/main/resources/static` 后必须 `mvn compile` 再重启，否则页面不生效。
+- 修改 `src/main/resources/static` 后必须 `mvn compile` 再重启，否则页面不生效；浏览器需支持 WebGL2 才能看到完整动态背景（不支持时自动回退静态图）。
 
 以上细节与排错见 [项目启动说明](docs/项目启动说明-AI简历优化系统.md)。
 

@@ -1,9 +1,10 @@
 # AI 简历优化系统 · 项目启动说明
 
-> 版本：v1.2　日期：2026-11-15
+> 版本：v1.3　日期：2026-11-22
 > 适用对象：首次在本机部署/演示的同学、答辩评委、后续接手开发的同学
-> 对应代码版本：开发文档 v2.0（需求 v0.8、数据字典 v1.1）
+> 对应代码版本：开发文档 v2.5（需求 v0.8、数据字典 v1.3）
 > 本文所有命令与环境版本均在本机实测，非示例值。
+> v2.5 增量：前端新增 WebGL 动态玻璃花园背景与右下角「玻璃效果」调节器；部署仍只需 JDK 17 + Maven + MySQL，浏览器需支持 WebGL2（不支持时自动降级为静态背景，业务不受影响）。
 
 ---
 
@@ -22,9 +23,10 @@
 | MySQL | **5.5.15**（`C:/Program Files/MySQL/MySQL Server 5.5`） | 驱动锁定 `mysql-connector-java 5.1.49`，8.x 驱动不兼容 5.5 |
 | Python | 3.13.14 | 仅测试脚本需要（`e2e_test.py` 等，只用标准库） |
 | Node.js | 22.22.2 | 仅页面走查脚本需要（`browser_check.js`） |
-| Microsoft Edge | 已安装（x86 版） | 仅走查脚本需要（headless + CDP，无需额外驱动） |
+| Microsoft Edge | 已安装（x86 版） | 页面走查脚本（headless + CDP）与日常演示均可 |
+| 浏览器（演示） | Edge / Chrome 近期版本 | 前端背景需要 **WebGL2 + ES Module**；不支持 `backdrop-filter` 时玻璃退化为不透明表面；无 WebGL2 时自动使用静态花园图，业务功能不受影响 |
 
-> 除 Python/Node 外，运行系统本身只需要 JDK 17 + Maven + MySQL。
+> 除 Python/Node 外，运行系统本身只需要 JDK 17 + Maven + MySQL；浏览器建议开启「硬件加速」以获得完整的动态背景效果。
 
 ---
 
@@ -96,6 +98,8 @@ AI_API_KEY='你的密钥' mvn spring-boot:run \
 | --- | --- |
 | 学生端 | http://localhost:8080/ |
 | 管理端 | http://localhost:8080/admin/dashboard.html |
+
+> v2.5 起页面底部会出现圆形「玻璃效果」按钮；背景首次加载约 0.3~1 秒，加载完成后淡入。远程桌面或关闭硬件加速导致 WebGL2 不可用时，背景会自动回退为静态花园图，属于预期降级。
 
 ---
 
@@ -183,6 +187,24 @@ java -jar target/ai-resume-server-1.0.0.jar --server.port=8080 --spring.profiles
 | 耗时 | 每页一次模型调用，单页最长 `ai.timeout-seconds`（30 秒）；3 页最坏约 90 秒，前端上传超时上限 180 秒并显示已用时长 |
 | 未启用时 | 关闭开关或未配置密钥时返回明确原因，不静默失败，也不阻断手动填写 |
 | 已知不足 | 多栏/表格版式可能错行；手写体与低分辨率扫描件识别率下降；暂不支持 HEIC/WEBP/BMP/TIFF 与本地离线 OCR |
+
+### 6.6 前端玻璃视觉层（v2.5）
+
+| 项目 | 说明 |
+| --- | --- |
+| 背景 | `static/glass-bg.js` 使用 three.js r180 渲染全屏玻璃花园；纹理来自 `static/assets/garden-reconstructed.jpg`；WebGL2 不可用时回退同一张图的静态背景 |
+| 玻璃参数 | `static/styles.css` 的 `--glass-alpha`（默认 `.52`）、`--glass-blur`（`9px`）、`--glass-sat`（`148%`）统一控制卡片、统计卡、登录面板与弹窗 |
+| 调节器 | 全部 13 页右下角圆形按钮 → 3 个滑杆（不透明度 / 模糊度 / 饱和度）→ 实时生效；「恢复默认」还原 52% / 9px / 148%；偏好存 `localStorage.ars_glass_tuner` |
+| 光照 | 空闲时按 7.55 秒轨迹自动光扫；鼠标进入后光位跟随，亮度压到 55%，避免悬浮过曝；移出窗口恢复自动光扫 |
+| 降级 | 无 WebGL2 / 模块加载失败 → 移除动态层，显示静态花园图；`prefers-reduced-motion` → 冻结动画但保留静止画面；业务功能不受影响 |
+| 后端影响 | 无：不新增接口、表或配置，不参与登录、分析、导入等业务链路 |
+
+**修改默认值**（改完必须 `mvn compile` 并重启，浏览器 `Ctrl+F5` 生效）：
+
+- 玻璃默认：改 `static/styles.css` 的 `--glass-alpha / --glass-blur / --glass-sat`；同时同步 `static/app.js` 中调节器的 `DEFAULTS`，否则页面加载后会用旧默认值覆盖 CSS。
+- 背景光效：改 `static/glass-bg.js` 的 `defaults`（`relief / diffusion / light / wire / motion`）与 `POINTER_LIGHT_SCALE`（默认 `0.55`，越小鼠标跟随时越暗）。
+- 静态兜底：改 `static/styles.css` 中 `body` 的 `background-image`（花园图 + 暗色遮罩）。
+- 替换背景图：保持文件名不变，建议 1200×1024 JPG；替换后需强刷浏览器缓存。
 
 ---
 
@@ -472,7 +494,7 @@ curl -s http://localhost:8080/api/auth/me -H "X-Token: <上一步的token>"
 ```bash
 cd "<PROJECT_ROOT>/ai-resume-system/server/scripts"
 
-python e2e_test.py                              # 接口级 136 项（含并发、Token、DOC/OCR、模型设置、自定义 API、请求头加密）
+python e2e_test.py                              # 接口级 155 项（v2.4 实测；v2.5 未改业务逻辑）
 node browser_check.js                           # 页面走查 12 页，截图 01~09 写入 docs/screenshots
 python ai_e2e_test.py                           # Mock AI 9 项（自动拉起 8081 应用 + 8099 Mock，用完自动关）
 AI_API_KEY='密钥' python ai_real_test.py        # 真实模型 7 项（8081 独立实例）
@@ -516,6 +538,15 @@ cd "<PROJECT_ROOT>/ai-resume-system/server"
 | `UserApiConfigIntegrationTest` | 10 | 真实 MySQL + 本机 HttpServer：创建、分组/标签过滤、更新、复制、跨用户隔离、真实调用、草稿测试、异常校验、删除；库内密文与敏感头解密调用 |
 
 > 集成测试数据统一以 `IT-API-` 开头，开始与结束自动清理，不影响演示数据与其它账号配置。
+
+### 9.5 前端视觉层冒烟（v2.5）
+
+1. 打开 `http://localhost:8080/`，确认 1~2 秒内出现绿色花园背景与夹丝网格 / 柔光箱纹理；页面底部有圆形滑杆按钮。
+2. 点击按钮，依次拖动「玻璃不透明度」「模糊度」「饱和度」，卡片或登录面板应实时变化，读数与滑杆同步。
+3. 点击「恢复默认」，读数应为 52% / 9px / 148%；刷新页面后按钮仍在、偏好保持。
+4. 鼠标在页面内移动：光斑跟随指针，但不应出现刺眼的整片过曝；移出窗口后恢复自动光扫。
+5. 在系统设置开启「减少动态效果」后刷新：背景应为静止画面（不黑屏、不闪烁），业务功能正常。
+6. 若背景始终是静态图或纯色：打开 DevTools Console 查看是否有「玻璃背景初始化失败」警告，确认浏览器支持 WebGL2 且硬件加速已开启；静态图属于预期降级，不是业务故障。
 
 ---
 
@@ -581,6 +612,21 @@ API-KEY 加密主密钥默认保存在本机 `~/.ai-resume/ai-secret.key`，换�
 **Q20：请求了不存在的路径/接口，返回 404 还是 200？**
 v2.4 起语义已规范：路径不存在 → **404**（`{"code":1,"message":"请求的资源不存在：xxx"}`）；HTTP 方法不支持（例如对不提供删除的分析记录发 `DELETE`）→ **405**；未登录 → **401**；业务校验失败仍为 200 + `code:1`。
 
+**Q21：页面只有静态绿色背景/纯色，没有网格和柔光箱，右下角按钮在但背景不动？**
+说明 WebGL 动态层没有启动，常见原因是浏览器关闭了硬件加速、远程桌面不支持 WebGL2，或 `glass-bg.js` 模块加载失败。先看 DevTools Console 是否有「玻璃背景初始化失败」警告；确认浏览器支持 WebGL2 并开启硬件加速后强刷。静态花园图是预期降级，不影响登录与业务。
+
+**Q22：页面发灰、背景看不清，或玻璃卡片几乎全白？**
+先 `Ctrl+F5` 强刷，排除旧 `styles.css` 缓存；v2.5 已移除画布上的纸色遮罩。若仍觉得糊，点右下角「玻璃效果」把「玻璃不透明度」调低、「模糊度」调到 4~9px；反之若文字难读，把不透明度调高。
+
+**Q23：鼠标在页面里移动时背景太亮/太暗？**
+鼠标跟随光照默认压到原亮度的 55%，由 `static/glass-bg.js` 的 `POINTER_LIGHT_SCALE` 控制（默认 `0.55`）。数值越小悬浮越暗，改成 `0.4` 会更柔和；改完需 `mvn compile` 并重启。
+
+**Q24：右下角「玻璃效果」按钮不见了，或调完刷新又恢复默认？**
+先确认 `app.js` 正常加载（Console 无报错）、浏览器未禁用 `localStorage`。偏好保存在当前站点的 `localStorage.ars_glass_tuner`；换浏览器、无痕窗口或清理站点数据后会回到默认 52% / 9px / 148%，这是预期行为，不是配置丢失。
+
+**Q25：系统开启「减少动态效果」后背景不动了，是坏了吗？**
+不是。v2.5 在该模式下冻结背景时间轴，只渲染静止画面，鼠标光照仍可用，以避免动画不适；如需完整动态效果，在系统设置中关闭「减少动态效果」后刷新即可。
+
 ---
 
 ## 11. 停止与数据重置
@@ -621,10 +667,10 @@ DELETE FROM sys_user WHERE account LIKE 'e2e%';
 软件实训课设/
 ├─ README.md                          入口索引（启动三步、账号、文档导航）
 ├─ docs/
-│  ├─ 项目启动说明-AI简历优化系统.md      ← 本文
+│  ├─ 项目启动说明-AI简历优化系统.md      ← 本文（v1.3）
 │  ├─ 需求分析说明书-AI简历优化系统.md    v0.8
-│  ├─ 项目开发文档-AI简历优化系统.md      v2.0（进度/接口/AI 厂商配置/自定义 API/测试）
-│  ├─ 数据库设计说明-AI简历优化系统.md    v1.1（数据字典；v2.0 新增第 11 张表）
+│  ├─ 项目开发文档-AI简历优化系统.md      v2.5（进度/架构/接口/测试）
+│  ├─ 数据库设计说明-AI简历优化系统.md    v1.3（数据字典；11 张表）
 │  ├─ 数据库设计审查报告-AI简历优化系统.md（DR-001~010 与复核记录）
 │  ├─ 模型评测报告-AI简历优化系统.md      v1.0（一致性/质量/多模型对比）
 │  ├─ AI简历优化系统-答辩说明文档.md      答辩讲解稿与演示流程
@@ -633,7 +679,8 @@ DELETE FROM sys_user WHERE account LIKE 'e2e%';
 ├─ AI简历优化系统-答辩PPT/              PPT 源工程（slidep，路径已固化勿移动）
 ├─ ai-resume-system/
 │  ├─ db/           schema.sql、data.sql、5 个迁移脚本
-│  └─ server/       Spring Boot 工程（含 static 前端）
+│  └─ server/       Spring Boot 工程
+│      ├─ src/main/resources/static/  运行版前端（styles.css、app.js、glass-bg.js、vendor/three r180、assets/）
 │      └─ scripts/  e2e / Mock / 真实 AI / 评测 / 走查脚本 + fixtures 素材
 └─ ai-resume-prototype/  早期设计原型（仅作设计基线，不参与部署）
 ```
@@ -647,10 +694,14 @@ DELETE FROM sys_user WHERE account LIKE 'e2e%';
 | `http://localhost:8080/` | 返回 200，显示登录页 |
 | 学生 `linzhiyuan/123456` 登录 | 进入工作台，统计卡有数据 |
 | 管理员 `admin/admin123` 登录 | 后台概览，质量看板与模型设置可见 |
-| `python e2e_test.py` | 136/136 通过（规则模式；AI 模式下 OCR 与模型清单用例不跳过） |
+| `python e2e_test.py` | **155/155** 通过（v2.4 实测；v2.5 未改业务逻辑，未重跑） |
 | `node browser_check.js` | 12 页 0 个 JS 异常，截图 9 张（含 API 控制台） |
+| 登录页 / 工作台背景 | 可见绿色花园、夹丝网格与柔光箱；画布上方无纸色遮罩 |
+| 右下角「玻璃效果」 | 3 个滑杆实时生效；恢复默认为 52% / 9px / 148%；刷新后偏好保持 |
+| 无 WebGL2 环境 | 背景回退静态花园图，登录与业务功能正常（预期降级） |
+| 修改 `static/` 后 | `mvn compile` + 重启 + 浏览器 `Ctrl+F5` 后生效 |
 | 管理端「AI 模型设置」 | 厂商下拉显示 11 项，切换后自动带出默认地址/模型，密钥显示掩码 |
 | `mvn test`（v1.9 五个测试类） | 单元 29 + 集成 7 全部通过 |
 | 学生端「API 控制台」 | 新建 / 测试 / 保存 / 复制 / 删除正常，测试结果含状态码与耗时 |
-| `mvn test`（v2.0 三个测试类） | 单元 21 + 集成 9 全部通过 |
+| `mvn test`（v2.0/v2.1 三个测试类） | 单元 27 + 集成 10 全部通过 |
 | 重启服务后用旧会话刷新页面 | 仍是登录状态（Token 已持久化） |
