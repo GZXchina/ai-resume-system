@@ -53,9 +53,19 @@ public class AiClient {
 
     /** 执行分析；任何网络/超时/格式问题都抛出 AiException。 */
     public AiResult analyze(String resumeText, String jd, List<String> keywords) throws AiException {
+        return analyze(resumeText, jd, keywords, null);
+    }
+
+    /**
+     * 带模型覆盖的分析（v2.7）：学生可在发起前选择模型。
+     * modelOverride 为空时回落到管理端/配置的运行期默认模型。
+     */
+    public AiResult analyze(String resumeText, String jd, List<String> keywords, String modelOverride) throws AiException {
         requireEndpoint();
+        String usedModel = (modelOverride == null || modelOverride.isBlank())
+                ? props.resolveModel() : modelOverride.trim();
         Map<String, Object> body = Map.of(
-                "model", props.resolveModel(),
+                "model", usedModel,
                 "temperature", 0.3,
                 "messages", List.of(
                         Map.of("role", "system", "content", SYSTEM_PROMPT),

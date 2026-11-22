@@ -616,7 +616,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
                 <button class="btn btn-ghost btn-sm" id="detectModelsBtn" type="button"><span data-icon="search"></span>侦测模型</button>
               </div>
               <input class="input" id="edModelId" maxlength="100" placeholder="例如 gpt-4o-mini，或点「侦测模型」自动获取" value="${App.esc(extra.modelId || '')}">
-              <select class="select hidden" id="edModelPicker"></select>
+              <div id="edModelPicker" class="hidden"></div>
               <div class="field-hint hidden" id="modelDetectHint"></div>
               <div class="field-error">OpenAI 格式需填写模型 ID</div>
             </div>
@@ -788,7 +788,16 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
     const modelIdEl = pick('#edModelId');
     const modelIdReq = pick('#modelIdReq');
     const detectModelsBtn = pick('#detectModelsBtn');
-    const modelPicker = pick('#edModelPicker');
+    const modelPickerHost = pick('#edModelPicker');
+    const modelPickerCtl = App.picker(modelPickerHost, {
+      placeholder: '默认',
+      items: [],
+      value: '',
+      onChange: (id) => {
+        const model = detectedModels.find((m) => m.id === id);
+        if (model) applyDetectedModel(model);
+      }
+    });
     const modelDetectHint = pick('#modelDetectHint');
     const displayNameEl = pick('#edDisplayName');
     const displayNameCount = pick('#displayNameCount');
@@ -932,27 +941,32 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       discovering = false;
       if (res.code !== 0) {
         lastDiscoverSignature = '';
-        modelPicker.classList.add('hidden');
+        modelPickerHost.classList.add('hidden');
         modelDetectHint.textContent = res.message || '未获取到模型列表';
         modelDetectHint.classList.remove('hidden');
         App.toast(res.message || '模型侦测失败', 'error');
         return;
       }
       detectedModels = (res.data && res.data.models) || [];
-      modelPicker.innerHTML = '<option value="">请选择模型（' + detectedModels.length + ' 个）</option>'
-        + detectedModels.map((m) => {
-          const meta = [seriesLabel(m.series)];
-          if (m.contextTokens) meta.push(formatTokens(m.contextTokens));
-          if (m.supportsImage) meta.push('支持图片');
-          return `<option value="${App.esc(m.id)}">${App.esc(m.id)} · ${App.esc(meta.join(' · '))}</option>`;
-        }).join('');
-      modelPicker.classList.remove('hidden');
-      modelDetectHint.textContent = '已发现 ' + detectedModels.length + ' 个模型，选择后自动填入模型 ID 与能力参数';
+      const pickerItems = detectedModels.map((m) => {
+        const meta = [seriesLabel(m.series)];
+        if (m.contextTokens) meta.push(formatTokens(m.contextTokens));
+        if (m.supportsImage) meta.push('支持图片');
+        return { id: m.id, label: m.id, hint: meta.join(' · ') };
+      });
+      modelPickerCtl.update({ items: pickerItems, value: '' });
+      modelPickerHost.classList.remove('hidden');
+      modelDetectHint.textContent = pickerItems.length > 1
+        ? '已发现 ' + pickerItems.length + ' 个模型，选择后自动填入模型 ID 与能力参数'
+        : '仅发现 ' + pickerItems.length + ' 个模型，按默认模型填入';
       modelDetectHint.classList.remove('hidden');
       const current = modelIdEl.value.trim();
-      if (current && detectedModels.some((m) => m.id === current)) modelPicker.value = current;
+      if (current && detectedModels.some((m) => m.id === current)) {
+        modelPickerCtl.setValue(current);
+      }
       if (detectedModels.length === 1 && !current) {
-        modelPicker.value = detectedModels[0].id;
+        // 只有一个模型时按钮显示「默认」，列表给出「无其他模型」
+        modelPickerCtl.setValue('');
         applyDetectedModel(detectedModels[0]);
       }
       App.toast('已发现 ' + detectedModels.length + ' 个模型', 'success');
@@ -1044,10 +1058,6 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
     urlEl.addEventListener('input', updateFinalUrl);
     modelIdEl.addEventListener('input', syncModelIdInBody);
     detectModelsBtn.addEventListener('click', discoverModels);
-    modelPicker.addEventListener('change', () => {
-      const model = detectedModels.find((m) => m.id === modelPicker.value);
-      if (model) applyDetectedModel(model);
-    });
     urlEl.addEventListener('change', maybeAutoDiscover);
     apiKeyEl.addEventListener('change', maybeAutoDiscover);
     displayNameEl.addEventListener('input', updateDisplayNameCount);

@@ -206,6 +206,124 @@ window.App = (() => {
     oldEl.focus();
   }
 
+  /* ---------- 通用「按钮 + 下拉列表」选择器 ---------- */
+  /**
+   * 按钮 + 下拉列表。用于模型选择等「选项不多但要能切换」的场景。
+   *
+   * cfg: {
+   *   items: [{ id, label, hint, disabled }],   // id 为空串表示「默认」
+   *   value: 当前 id,
+   *   placeholder: 未选中时按钮文案，默认「默认」,
+   *   emptyText: 只有一个（或没有）选项时列表底部的说明，默认「无其他模型」,
+   *   note: 列表底部补充说明,
+   *   allowEmptyOption: 是否在列表顶部提供「默认」项（多选项时默认 true）,
+   *   onChange(id)
+   * }
+   * 规则：可选项 ≤1 时按钮显示「默认」，列表补一行「无其他模型」并禁用。
+   */
+  function picker(host, cfg = {}) {
+    if (!host) return null;
+    const state = {
+      items: Array.isArray(cfg.items) ? cfg.items.slice() : [],
+      value: cfg.value == null ? '' : String(cfg.value),
+      placeholder: cfg.placeholder || '默认',
+      emptyText: cfg.emptyText || '无其他模型',
+      note: cfg.note || '',
+      allowEmptyOption: cfg.allowEmptyOption !== false,
+      onChange: cfg.onChange || null
+    };
+
+    host.classList.add('picker');
+    host.innerHTML = `
+      <button class="picker-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+        <span class="picker-label"></span>
+        <span class="picker-caret" data-icon="chevron-down"></span>
+      </button>
+      <div class="picker-menu" role="listbox" hidden></div>`;
+    const btn = host.querySelector('.picker-btn');
+    const labelEl = host.querySelector('.picker-label');
+    const menu = host.querySelector('.picker-menu');
+
+    function realItems() {
+      return state.items.filter((it) => !it.disabled);
+    }
+    function labelOf(id) {
+      const hit = state.items.find((it) => it.id === id);
+      return hit ? (hit.label || hit.id) : '';
+    }
+    function isSingle() {
+      return state.items.filter((it) => it.id !== '').length <= 1;
+    }
+
+    function renderLabel() {
+      const text = isSingle() && !state.value
+        ? state.placeholder
+        : (labelOf(state.value) || state.placeholder);
+      labelEl.textContent = text;
+      btn.title = state.note || (isSingle() ? '当前没有可切换的其他模型' : '切换模型');
+    }
+
+    function renderMenu() {
+      const rows = [];
+      const single = isSingle();
+      if (!single && state.allowEmptyOption) {
+        const active = !state.value;
+        rows.push(`<div class="picker-item${active ? ' is-active' : ''}" data-id="" role="option">
+            <span>${esc(state.placeholder)}</span>${active ? '<span data-icon="check"></span>' : ''}
+          </div>`);
+      }
+      for (const it of state.items) {
+        if (it.id === '' && single) continue;
+        const active = it.id === state.value;
+        const cls = 'picker-item' + (active ? ' is-active' : '') + (it.disabled ? ' is-disabled' : '');
+        const hint = it.hint ? `<span class="picker-hint">${esc(it.hint)}</span>` : '';
+        rows.push(`<div class="${cls}" data-id="${esc(it.id)}" role="option"${it.disabled ? ' aria-disabled="true"' : ''}>
+            <span class="picker-item-main"><span class="truncate">${esc(it.label || it.id)}</span>${hint}</span>
+            ${active ? '<span data-icon="check"></span>' : ''}
+          </div>`);
+      }
+      if (single) {
+        rows.push(`<div class="picker-item is-disabled" aria-disabled="true"><span>${esc(state.emptyText)}</span></div>`);
+      }
+      if (state.note) rows.push(`<div class="picker-note">${esc(state.note)}</div>`);
+      menu.innerHTML = rows.join('');
+      renderIcons(menu);
+    }
+
+    function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    function open() { renderMenu(); menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); }
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (menu.hidden) open(); else close();
+    });
+    menu.addEventListener('click', (e) => {
+      const item = e.target.closest('.picker-item');
+      if (!item || item.classList.contains('is-disabled')) return;
+      const next = item.dataset.id || '';
+      if (next === state.value) { close(); return; }
+      state.value = next;
+      renderLabel();
+      close();
+      if (state.onChange) state.onChange(next);
+    });
+    document.addEventListener('click', (e) => { if (!host.contains(e.target)) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+
+    renderLabel();
+    return {
+      get value() { return state.value; },
+      setValue(v) { state.value = v == null ? '' : String(v); renderLabel(); },
+      update(next = {}) {
+        if (Array.isArray(next.items)) state.items = next.items.slice();
+        if (next.value !== undefined) state.value = next.value == null ? '' : String(next.value);
+        if (next.note !== undefined) state.note = next.note || '';
+        renderLabel();
+        if (!menu.hidden) renderMenu();
+      }
+    };
+  }
+
   function init({ role, page }) {
     const s = Auth.current();
     if (!s) { location.replace('../index.html'); return; }
@@ -247,7 +365,7 @@ window.App = (() => {
   }
 
   return {
-    init, renderIcons, svg, Auth, toast, modal, confirm,
+    init, renderIcons, svg, Auth, toast, modal, confirm, picker,
     esc, param, fmtDate, fmtShort, initials,
     statusTag, modeTag, levelTag,
     qs: (sel, root = document) => root.querySelector(sel),

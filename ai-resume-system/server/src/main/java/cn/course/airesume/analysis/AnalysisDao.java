@@ -19,7 +19,23 @@ public class AnalysisDao {
                           Integer score, double duration, String missingKeywords,
                           String suggestionsJson, String reason,
                           String feedbackType, String feedbackNote, String feedbackAt,
-                          boolean demoFail, String createdAt) {}
+                          boolean demoFail, String createdAt, String model) {}
+
+    /** 启动时补齐 v2.7 新增的 model 列，避免漏跑迁移脚本导致查询失败。 */
+    @jakarta.annotation.PostConstruct
+    void ensureModelColumn() {
+        try {
+            Integer exists = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.columns "
+                            + "WHERE table_schema=DATABASE() AND table_name='analysis_task' AND column_name='model'",
+                    Integer.class);
+            if (exists != null && exists == 0) {
+                jdbc.execute("ALTER TABLE analysis_task ADD COLUMN model VARCHAR(80) NULL AFTER mode");
+            }
+        } catch (Exception e) {
+            // 建表脚本已含该列或权限不足时忽略，不阻断启动
+        }
+    }
 
     private static final RowMapper<TaskRow> MAPPER = (rs, i) -> map(rs);
 
@@ -30,21 +46,22 @@ public class AnalysisDao {
                 rs.getString("resume_name"), rs.getString("job_title"), rs.getString("status"), rs.getString("mode"),
                 score, rs.getDouble("duration"), rs.getString("missing_keywords"), rs.getString("suggestions_json"),
                 rs.getString("reason"), rs.getString("feedback_type"), rs.getString("feedback_note"),
-                rs.getString("feedback_at"), rs.getInt("demo_fail") == 1, rs.getString("created_at"));
+                rs.getString("feedback_at"), rs.getInt("demo_fail") == 1, rs.getString("created_at"),
+                rs.getString("model"));
     }
 
     private static final String COLS =
-            "id, user_id, resume_id, job_id, resume_name, job_title, status, mode, score, duration, "
+            "id, user_id, resume_id, job_id, resume_name, job_title, status, mode, model, score, duration, "
             + "missing_keywords, suggestions_json, reason, feedback_type, feedback_note, "
             + "DATE_FORMAT(feedback_at, '%Y-%m-%d %H:%i') AS feedback_at, demo_fail, "
             + "DATE_FORMAT(created_at, '%Y-%m-%d %H:%i') AS created_at";
 
     public void insert(TaskRow t) {
-        jdbc.update("INSERT INTO analysis_task (id, user_id, resume_id, job_id, resume_name, job_title, status, mode, "
+        jdbc.update("INSERT INTO analysis_task (id, user_id, resume_id, job_id, resume_name, job_title, status, mode, model, "
                         + "score, duration, missing_keywords, suggestions_json, reason, demo_fail, created_at, updated_at) "
-                        + "VALUES (?,?,?,?,?,?,?,?,?,0,NULL,NULL,NULL,?,NOW(),NOW())",
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?,0,NULL,NULL,NULL,?,NOW(),NOW())",
                 t.id(), t.userId(), t.resumeId(), t.jobId(), t.resumeName(), t.jobTitle(),
-                t.status(), t.mode(), t.score(), t.demoFail() ? 1 : 0);
+                t.status(), t.mode(), t.model(), t.score(), t.demoFail() ? 1 : 0);
     }
 
     public Optional<TaskRow> findById(String id) {

@@ -66,6 +66,8 @@ public class AnalysisService {
         String mode = (demoRule || !aiProperties.isUsable()) ? "RULE" : "AI";
         final String analysisMode = mode;
         final boolean failDemo = demoFail;
+        // v2.7：学生可在发起前选模型；留空表示沿用管理端/配置的默认模型
+        final String model = normalizeModel(body.get("model"));
 
         // DR-001：锁定简历行后再检查 RUNNING 并插入，消除并发窗口（BR-ANALYSIS-02）。
         // 事务提交后再触发异步执行，避免异步线程读不到未提交的任务。
@@ -78,7 +80,7 @@ public class AnalysisService {
             AnalysisDao.TaskRow t = new AnalysisDao.TaskRow(
                     ResumeService.uid("a"), me.id(), resumeId, jobId,
                     resume.name(), job.title() + " · " + (job.company() == null ? "" : job.company()),
-                    "RUNNING", analysisMode, null, 0, null, null, null, null, null, null, failDemo, null);
+                    "RUNNING", analysisMode, null, 0, null, null, null, null, null, null, failDemo, null, model);
             analysisDao.insert(t);
             return t;
         });
@@ -162,8 +164,21 @@ public class AnalysisService {
         return t;
     }
 
-    private static long parseId(Object v, String emptyMsg) {
-        if (v == null || String.valueOf(v).isBlank()) throw new BizException(emptyMsg);
+    /**
+     * 校验并归一化前端传入的模型 ID（v2.7）：空值表示沿用默认模型。
+     * 只允许字母、数字与 : . _ / - ，与网关常见模型命名一致。
+     */
+    static String normalizeModel(Object raw) {
+        String s = raw == null ? "" : String.valueOf(raw).trim();
+        if (s.isEmpty()) return null;
+        if (s.length() > 80) throw new BizException("模型 ID 不能超过 80 个字符");
+        if (!s.matches("[A-Za-z0-9:._/\\-]+")) {
+            throw new BizException("模型 ID 只能包含字母、数字与 : . _ / - 字符");
+        }
+        return s;
+    }
+
+    private static long parseId(Object v, String emptyMsg) {        if (v == null || String.valueOf(v).isBlank()) throw new BizException(emptyMsg);
         try {
             return Long.parseLong(String.valueOf(v));
         } catch (NumberFormatException e) {
@@ -208,6 +223,7 @@ public class AnalysisService {
             default -> t.status().toLowerCase();
         });
         m.put("mode", "RULE".equals(t.mode()) ? "rule" : "ai");
+        m.put("model", t.model() == null ? "" : t.model());
         m.put("score", t.score());
         m.put("duration", t.duration());
         m.put("missing", splitKeywords(t.missingKeywords()));

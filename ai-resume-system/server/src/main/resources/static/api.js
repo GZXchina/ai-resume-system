@@ -246,6 +246,14 @@ window.Api = (() => {
     }
   };
 
+  /* ---------------- AI ---------------- */
+  const AiAPI = {
+    /** 可选模型清单（学生端）：{ models:[{id,name}], current, available, note } */
+    async models() {
+      return get('/ai/models');
+    }
+  };
+
   /* ---------------- Admin ---------------- */
   const AdminAPI = {
     async users({ q = '' } = {}) {
@@ -489,7 +497,7 @@ window.Api = (() => {
   return {
     Auth: AuthAPI, Resume: ResumeAPI, Job: JobAPI,
     Analysis: AnalysisAPI, Version: VersionAPI, Admin: AdminAPI,
-    Custom: CustomAPI,
+    Ai: AiAPI, Custom: CustomAPI,
     nowStr, todayStr, uid
   };
 })();

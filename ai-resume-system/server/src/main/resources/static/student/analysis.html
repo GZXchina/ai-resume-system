@@ -99,6 +99,14 @@
           </div>
         </div>
 
+        <div class="reveal" style="--d:4; margin-bottom:12px">
+          <div class="field-label" style="margin-bottom:6px">分析模型</div>
+          <div class="row wrap" style="gap:10px; align-items:center">
+            <div id="modelPicker"></div>
+            <span class="small faint" id="modelPickerHint">读取模型清单…</span>
+          </div>
+        </div>
+
         <div class="row wrap reveal" style="--d:4">
           <button class="btn btn-primary" id="startBtn" type="button" disabled><span data-icon="sparkles"></span>开始分析</button>
           <button class="btn btn-ghost" id="resetBtn" type="button"><span data-icon="refresh-cw"></span>重置选择</button>
@@ -151,6 +159,41 @@
   const selectCount = $('#selectCount');
   const demoRuleEl = $('#demoRule');
   const demoFailEl = $('#demoFail');
+
+  /* ---------------- 分析模型选择（v2.7） ---------------- */
+  const modelHintEl = $('#modelPickerHint');
+  const modelPicker = App.picker($('#modelPicker'), {
+    placeholder: '默认',
+    items: [],
+    value: '',
+    note: ''
+  });
+
+  /**
+   * 读取可选模型：0 个或 1 个时按钮显示「默认」，列表给出「无其他模型」；
+   * 多个时列出可切换项。留空即用管理端配置的默认模型。
+   */
+  async function loadModels() {
+    const res = await Api.Ai.models();
+    if (res.code !== 0) {
+      modelHintEl.textContent = '模型清单读取失败，将使用默认模型';
+      modelPicker.update({ items: [], value: '', note: res.message || '' });
+      return;
+    }
+    const d = res.data || {};
+    const models = Array.isArray(d.models) ? d.models : [];
+    const items = models.map((m) => ({ id: m.id, label: m.name && m.name !== m.id ? m.name : m.id }));
+    modelPicker.update({ items, value: '', note: d.note || '' });
+    if (!d.available) {
+      modelHintEl.textContent = d.note || 'AI 未启用，将使用默认模型';
+    } else if (models.length > 1) {
+      modelHintEl.textContent = `共 ${models.length} 个模型可选`;
+    } else if (models.length === 1) {
+      modelHintEl.textContent = '当前只有 1 个模型，将使用默认';
+    } else {
+      modelHintEl.textContent = '未获取到模型清单，将使用默认模型';
+    }
+  }
 
   const state = {
     resumes: [],
@@ -584,7 +627,7 @@
     if (demoRuleEl.checked) demo.mode = 'rule';
     if (demoFailEl.checked) demo.fail = true;
 
-    const res = await Api.Analysis.create({ resumeId: state.resumeId, jobId: state.jobId, demo });
+    const res = await Api.Analysis.create({ resumeId: state.resumeId, jobId: state.jobId, demo, model: modelPicker.value || undefined });
     state.creating = false;
     if (res.code !== 0) {
       state.phase = 'idle';
@@ -909,6 +952,7 @@
     renderTaskInfo();
     updateStartState();
     await loadLists();
+    loadModels();
     const taskParam = App.param('task');
     if (taskParam) {
       await loadTask(taskParam);

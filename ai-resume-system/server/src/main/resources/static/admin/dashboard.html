@@ -119,10 +119,8 @@
             <div class="field-hint" id="apiKeyHint">密钥使用 AES-GCM 加密后写入 sys_config，页面只显示掩码</div>
           </div>
           <div class="field">
-            <label class="field-label" for="modelSelect">分析模型</label>
-            <select class="select" id="modelSelect" disabled>
-              <option>读取模型清单…</option>
-            </select>
+            <label class="field-label">分析模型</label>
+            <div id="modelPicker"></div>
             <div class="field-hint" id="modelHint">清单由 AI 网关提供，标注多模态与积分倍率</div>
           </div>
           <div class="field hidden" id="customField">
@@ -194,7 +192,15 @@ App.init({ role:'admin', page:'overview' });
   const modeStats = $('#modeStats');
   const systemBody = $('#systemBody');
   const refreshBtn = $('#refreshBtn');
-  const modelSelect = $('#modelSelect');
+  const modelPicker = App.picker($('#modelPicker'), {
+    placeholder: '默认模型',
+    items: [],
+    value: '',
+    onChange: (id) => {
+      if (id !== CUSTOM_OPT) aiCurrent = id;
+      toggleCustomField();
+    }
+  });
   const modelHint = $('#modelHint');
   const modelBadge = $('#modelBadge');
   const customField = $('#customField');
@@ -452,22 +458,26 @@ App.init({ role:'admin', page:'overview' });
   /* ---------------- AI 模型设置 ---------------- */
 
   function toggleCustomField() {
-    const custom = modelSelect.value === CUSTOM_OPT;
+    const custom = modelPicker.value === CUSTOM_OPT;
     customField.classList.toggle('hidden', !custom);
     if (custom && !customModelInput.value.trim()) customModelInput.value = aiCurrent || '';
   }
 
   function fillModelSelect() {
     const inList = !!aiCurrent && aiModels.some((m) => m.id === aiCurrent);
-    const opts = aiModels.map((m) => {
-      const label = m.name && m.name !== m.id ? `${m.name} — ${m.id}` : m.id;
+    const items = aiModels.map((m) => {
       const marks = [m.supportsImages ? '多模态' : '文本', m.credits].filter(Boolean).join(' · ');
-      return `<option value="${App.esc(m.id)}"${m.id === aiCurrent ? ' selected' : ''}>${App.esc(label)}${marks ? '（' + App.esc(marks) + '）' : ''}</option>`;
-    }).join('');
-    const customLabel = aiCurrent && !inList ? `自定义（当前：${aiCurrent}）` : '自定义模型…';
-    modelSelect.innerHTML = opts
-      + `<option value="${CUSTOM_OPT}"${(!aiCurrent || !inList) ? ' selected' : ''}>${App.esc(customLabel)}</option>`;
-    modelSelect.disabled = false;
+      return {
+        id: m.id,
+        label: m.name && m.name !== m.id ? `${m.name} — ${m.id}` : m.id,
+        hint: marks
+      };
+    });
+    items.push({
+      id: CUSTOM_OPT,
+      label: aiCurrent && !inList ? `自定义（当前：${aiCurrent}）` : '自定义模型…'
+    });
+    modelPicker.update({ items, value: (!aiCurrent || !inList) ? CUSTOM_OPT : aiCurrent });
     toggleCustomField();
   }
 
@@ -575,7 +585,7 @@ App.init({ role:'admin', page:'overview' });
     if (vendorRes.code === 0) aiVendors = vendorRes.data || [];
     if (setRes.code !== 0) {
       modelBadge.textContent = '读取失败';
-      modelSelect.innerHTML = `<option>${App.esc(setRes.message || '设置读取失败')}</option>`;
+      modelPicker.update({ items: [], value: '', note: setRes.message || '设置读取失败' });
       return;
     }
     const s = setRes.data;
@@ -585,8 +595,7 @@ App.init({ role:'admin', page:'overview' });
 
     if (listRes.code !== 0) {
       aiModels = [];
-      modelSelect.innerHTML = `<option value="${CUSTOM_OPT}" selected>自定义模型…</option>`;
-      modelSelect.disabled = false;
+      modelPicker.update({ items: [{ id: CUSTOM_OPT, label: '自定义模型…' }], value: CUSTOM_OPT });
       modelHint.textContent = (listRes.message || '模型清单读取失败') + '；可直接填写自定义模型 ID';
       toggleCustomField();
       return;
@@ -612,7 +621,8 @@ App.init({ role:'admin', page:'overview' });
   }
 
   function buildPayload(extra) {
-    const model = modelSelect.value === CUSTOM_OPT ? customModelInput.value.trim() : modelSelect.value;
+    const picked = modelPicker.value;
+    const model = picked === CUSTOM_OPT ? customModelInput.value.trim() : picked;
     const payload = {
       vendor: vendorSelect.value,
       endpoint: endpointInput.value.trim(),
@@ -721,10 +731,6 @@ App.init({ role:'admin', page:'overview' });
   });
   testBtn.addEventListener('click', testSettings);
   saveModelBtn.addEventListener('click', () => saveSettings());
-  modelSelect.addEventListener('change', toggleCustomField);
-  modelSelect.addEventListener('change', () => {
-    if (modelSelect.value !== CUSTOM_OPT) aiCurrent = modelSelect.value;
-  });
   customModelInput.addEventListener('input', () => { aiCurrent = customModelInput.value.trim(); });
   refreshModelsBtn.addEventListener('click', () => loadModels(true));
   resetModelBtn.addEventListener('click', () => {
@@ -734,7 +740,7 @@ App.init({ role:'admin', page:'overview' });
     aiCurrent = v.defaultModel || '';
     fillModelSelect();
     customModelInput.value = aiCurrent;
-    modelSelect.value = aiModels.some((m) => m.id === aiCurrent) ? aiCurrent : CUSTOM_OPT;
+    modelPicker.setValue(aiModels.some((m) => m.id === aiCurrent) ? aiCurrent : CUSTOM_OPT);
     toggleCustomField();
     renderVendorMeta();
   });

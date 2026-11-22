@@ -164,6 +164,7 @@ CREATE TABLE analysis_task (
   job_title          VARCHAR(120) NULL,
   status             VARCHAR(20)  NOT NULL,
   mode               VARCHAR(10)  NOT NULL,
+  model              VARCHAR(80)  NULL,
   score              INT          NULL,
   duration           DECIMAL(6,1) NOT NULL DEFAULT 0,
   missing_keywords   TEXT         NULL,

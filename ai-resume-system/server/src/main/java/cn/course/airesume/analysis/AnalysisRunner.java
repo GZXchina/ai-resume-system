@@ -68,7 +68,7 @@ public class AnalysisRunner {
                 return;
             }
 
-            AiClient.AiResult r = aiClient.analyze(resumeText, job.jd(), keywords);
+            AiClient.AiResult r = aiClient.analyze(resumeText, job.jd(), keywords, task.model());
             analysisDao.markSuccess(taskId, r.score(), elapsed(start),
                     String.join(",", r.missing()), objectMapper.writeValueAsString(r.suggestions()));
         } catch (AiClient.AiException e) {
