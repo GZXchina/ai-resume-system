@@ -1,10 +1,13 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+<!-- 编码与视口 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>工作台 · 简历工坊</title>
+<!-- 上级目录的全局样式表 -->
 <link rel="stylesheet" href="../styles.css">
+<!-- 本页专用的小样式：分析行可点击、简历卡片悬停高亮 -->
 <style>
   .analysis-row { cursor: pointer; }
   .mini-resume {
@@ -17,12 +20,14 @@
 </style>
 </head>
 <body data-page="dashboard">
+<!-- ===== 侧边栏（各页面自带的同一份结构） ===== -->
 <aside class="app-nav">
   <div class="brand">
     <div class="brand-mark">简</div>
     <div class="brand-text"><strong>简历工坊</strong><span>AI RESUME STUDIO</span></div>
   </div>
   <div class="nav-group-label">学生工作区</div>
+  <!-- 导航项：data-nav 与 App.init 的 page 值一致，命中项自动加 active -->
   <nav class="nav-list" aria-label="学生端导航">
     <a class="nav-item" data-nav="dashboard" href="dashboard.html"><span class="nav-ic" data-icon="layout-dashboard"></span><span>工作台</span></a>
     <a class="nav-item" data-nav="resumes" href="resumes.html"><span class="nav-ic" data-icon="file-text"></span><span>我的简历</span></a>
@@ -33,6 +38,7 @@
     <a class="nav-item" data-nav="compare" href="compare.html"><span class="nav-ic" data-icon="target"></span><span>简历对比</span></a>
     <a class="nav-item" data-nav="api-console" href="api-console.html"><span class="nav-ic" data-icon="server"></span><span>API 控制台</span></a>
   </nav>
+  <!-- 底部：数据说明 + 用户卡片 + 退出 -->
   <div class="nav-foot">
     <div class="nav-tip"><span data-icon="shield"></span><span>数据保存在本机服务与数据库</span></div>
     <div class="user-card">
@@ -42,11 +48,15 @@
     </div>
   </div>
 </aside>
+
+<!-- ===== 主内容区 ===== -->
 <main class="app-content">
   <div class="content-wrap">
+    <!-- 页头：面包屑 + 问候语 + 两个主要动作 -->
     <div class="page-head reveal" style="--d:0">
       <div>
         <div class="breadcrumb"><span>学生工作区</span><span data-icon="chevron-right"></span><span>工作台</span></div>
+        <!-- 问候语与姓名由脚本按当前时间与登录用户改写 -->
         <h1 class="page-title" id="greetTitle">下午好，<span class="accent">同学</span></h1>
         <p class="page-sub">今天也把简历往目标岗位再推近一点。</p>
       </div>
@@ -56,6 +66,7 @@
       </div>
     </div>
 
+    <!-- 四个统计卡片：数值与副说明都由脚本填充，先显示占位破折号 -->
     <div class="grid grid-4">
       <div class="stat-card reveal" style="--d:1">
         <div class="stat-label"><span data-icon="file-text"></span>简历数</div>
@@ -79,6 +90,7 @@
       </div>
     </div>
 
+    <!-- 下方两栏：左侧最近分析表格，右侧窄栏放简历与快捷操作 -->
     <div class="grid grid-sidebar mt-24">
       <section class="card reveal" style="--d:5">
         <div class="card-head">
@@ -89,6 +101,7 @@
           <a class="link-btn" href="records.html">全部记录<span data-icon="arrow-right"></span></a>
         </div>
         <div class="card-body" style="padding-top:12px">
+          <!-- 容器先放加载态，脚本拉到数据后整体替换 -->
           <div id="recentAnalyses">
             <div class="row"><span class="spinner"></span><span class="faint small">正在加载分析记录…</span></div>
           </div>
@@ -122,6 +135,7 @@
             </div>
           </div>
           <div class="card-body">
+            <!-- 三个入口按使用顺序排列：先建简历、再录岗位、最后发起分析 -->
             <div class="stack" style="gap:9px">
               <a class="btn btn-outline btn-block" href="resume-edit.html"><span data-icon="file-plus"></span>新建简历</a>
               <a class="btn btn-outline btn-block" href="jobs.html"><span data-icon="briefcase"></span>录入岗位</a>
@@ -134,15 +148,18 @@
     </div>
   </div>
 </main>
+<!-- 依赖：API 客户端 + UI 工具 -->
 <script src="../api.js"></script>
 <script src="../app.js"></script>
 <script>
+  // 初始化侧边栏、角色校验与导航高亮
   App.init({ role: 'student', page: 'dashboard' });
   (function () {
-    const me = App.Auth.current();
-    if (!me || me.role !== 'student') return;
+    const me = App.Auth.current(); // 取本地会话
+    if (!me || me.role !== 'student') return; // 角色不符就不再渲染（App.init 已负责跳转）
 
-    const $ = (id) => document.getElementById(id);
+    const $ = (id) => document.getElementById(id); // 按 id 取元素的简写
+    // 集中缓存本页要操作的节点，避免反复查询
     const el = {
       greet: $('greetTitle'),
       resumesVal: $('statResumes'),
@@ -158,27 +175,32 @@
       miniCount: $('miniResumeCount')
     };
 
+    // 按当前小时给出问候语
     const hour = new Date().getHours();
     const greetText = (hour >= 6 && hour <= 11) ? '上午好'
       : (hour >= 12 && hour <= 17) ? '下午好'
       : (hour >= 18 && hour <= 22) ? '晚上好'
       : '夜深了';
+    // 姓名经过 HTML 转义再插入，避免昵称里的标签被执行
     el.greet.innerHTML = `${greetText}，<span class="accent">${App.esc(me.name || '同学')}</span>`;
 
+    // 只取「月-日」做紧凑展示
     const shortDate = (v) => (v ? String(v).slice(5, 10) : '—');
+    // 统一的加载中行
     const loadingRow = (text) => `<div class="row"><span class="spinner"></span><span class="faint small">${text}</span></div>`;
 
+    // 按三个接口的结果刷新四张统计卡；ok 里记录每个接口是否成功
     function renderStats(resumes, jobs, analyses, ok) {
       if (ok.resumes) {
-        el.resumesVal.textContent = String(resumes.length);
-        el.resumesMeta.textContent = resumes.length ? `最近更新 ${shortDate(resumes[0].updatedAt)}` : '还没有简历';
+        el.resumesVal.textContent = String(resumes.length); // 简历总数
+        el.resumesMeta.textContent = resumes.length ? `最近更新 ${shortDate(resumes[0].updatedAt)}` : '还没有简历'; // 列表已按更新时间倒序，第一条即最近更新
       } else {
-        el.resumesVal.textContent = '—';
+        el.resumesVal.textContent = '—'; // 接口失败时不显示 0，避免误导
         el.resumesMeta.textContent = '加载失败';
       }
 
       if (ok.jobs) {
-        const companies = new Set(jobs.map((j) => j.company).filter(Boolean)).size;
+        const companies = new Set(jobs.map((j) => j.company).filter(Boolean)).size; // 去重后的公司数量
         el.jobsVal.textContent = String(jobs.length);
         el.jobsMeta.textContent = jobs.length ? `来自 ${companies} 家公司` : '还没有录入岗位';
       } else {
@@ -187,13 +209,13 @@
       }
 
       if (ok.analyses) {
-        const success = analyses.filter((a) => a.status === 'success');
-        const failed = analyses.filter((a) => a.status === 'failed');
-        const scored = success.filter((a) => typeof a.score === 'number');
-        const avg = scored.length ? Math.round(scored.reduce((s, a) => s + a.score, 0) / scored.length) : null;
+        const success = analyses.filter((a) => a.status === 'success'); // 成功任务
+        const failed = analyses.filter((a) => a.status === 'failed'); // 失败任务
+        const scored = success.filter((a) => typeof a.score === 'number'); // 有分数的成功任务
+        const avg = scored.length ? Math.round(scored.reduce((s, a) => s + a.score, 0) / scored.length) : null; // 平均分四舍五入
         el.analysesVal.textContent = String(analyses.length);
         el.analysesMeta.textContent = analyses.length ? `成功 ${success.length} / 失败 ${failed.length}` : '还没有分析记录';
-        el.avgVal.textContent = avg === null ? '—' : String(avg);
+        el.avgVal.textContent = avg === null ? '—' : String(avg); // 没有可算分的任务时显示破折号
         el.avgMeta.textContent = success.length ? `基于 ${success.length} 次成功分析` : '暂无成功分析';
       } else {
         el.analysesVal.textContent = '—';
@@ -203,6 +225,7 @@
       }
     }
 
+    // 最近分析为空时的空状态
     function recentEmpty() {
       el.recent.innerHTML = `
         <div class="empty">
@@ -211,9 +234,10 @@
           <div class="empty-text">选择一份简历和岗位，发起第一次匹配分析</div>
           <a class="btn btn-primary" href="analysis.html"><span data-icon="sparkles"></span>发起分析</a>
         </div>`;
-      App.renderIcons(el.recent);
+      App.renderIcons(el.recent); // 动态插入的图标需要重新渲染
     }
 
+    // 最近分析加载失败时的错误状态，带重试按钮
     function recentError(message) {
       el.recent.innerHTML = `
         <div class="empty">
@@ -225,10 +249,12 @@
       App.renderIcons(el.recent);
     }
 
+    // 渲染最近分析表格，最多 5 行
     function renderRecent(list) {
       if (!list.length) { recentEmpty(); return; }
       const rows = list.slice(0, 5).map((a) => {
-        const score = typeof a.score === 'number' ? a.score : null;
+        const score = typeof a.score === 'number' ? a.score : null; // 分数可能为空（失败任务）
+        // 有分数时显示数字 + 进度条，进度条宽度做 0~100 夹取
         const scoreCell = score === null
           ? '<span class="faint">—</span>'
           : `<div class="row" style="gap:8px"><span class="num strong">${score}</span><div class="meter" style="width:64px"><i style="width:${Math.max(0, Math.min(100, score))}%"></i></div></div>`;
@@ -242,6 +268,7 @@
           <td class="actions"><button class="btn btn-ghost btn-sm" type="button" data-view="${App.esc(a.id)}">查看</button></td>
         </tr>`;
       }).join('');
+      // 整块表格一次性插入，减少重排
       el.recent.innerHTML = `
         <div class="tbl-wrap">
           <table class="tbl">
@@ -252,8 +279,9 @@
       App.renderIcons(el.recent);
     }
 
+    // 渲染右侧简历小列表，最多 3 条，每条带完整度进度条
     function renderMini(list) {
-      el.miniCount.textContent = `${list.length} 份`;
+      el.miniCount.textContent = `${list.length} 份`; // 右上角数量角标
       if (!list.length) {
         el.mini.innerHTML = `
           <div class="empty" style="padding:28px 10px">
@@ -266,7 +294,7 @@
         return;
       }
       const items = list.slice(0, 3).map((r) => {
-        const pct = Math.max(0, Math.min(100, Number(r.completeness) || 0));
+        const pct = Math.max(0, Math.min(100, Number(r.completeness) || 0)); // 完整度夹取到 0~100
         return `<a class="list-item mini-resume" style="color:inherit" href="resume-edit.html?id=${encodeURIComponent(r.id)}">
           <div class="list-item-main" style="min-width:0">
             <div class="list-item-title"><span class="truncate">${App.esc(r.name)}</span></div>
@@ -279,10 +307,11 @@
           <span class="faint" data-icon="chevron-right"></span>
         </a>`;
       }).join('');
-      el.mini.innerHTML = `<div class="list">${items}</div>`;
+      el.mini.innerHTML = `<div class="list">${items}</div>`; // 包一层 .list 继承列表样式
       App.renderIcons(el.mini);
     }
 
+    // 简历列表加载失败的状态
     function miniError(message) {
       el.miniCount.textContent = '—';
       el.mini.innerHTML = `
@@ -295,24 +324,26 @@
       App.renderIcons(el.mini);
     }
 
-    let loadingData = false;
+    let loadingData = false; // 防止重试按钮被连点时重复请求
+    // 一次性并发拉取三个列表，再分别渲染
     async function load() {
       if (loadingData) return;
       loadingData = true;
-      el.recent.innerHTML = loadingRow('正在加载分析记录…');
+      el.recent.innerHTML = loadingRow('正在加载分析记录…'); // 先复位成加载态
       el.mini.innerHTML = loadingRow('正在加载简历…');
       try {
         const [resumeRes, jobRes, analysisRes] = await Promise.all([
-          Api.Resume.list(),
-          Api.Job.list(),
-          Api.Analysis.list()
+          Api.Resume.list(), // 简历列表
+          Api.Job.list(), // 岗位列表
+          Api.Analysis.list() // 分析任务列表
         ]);
+        // 任一接口失败都退回空数组，保证后续渲染不报错
         const resumes = resumeRes.code === 0 ? resumeRes.data : [];
         const jobs = jobRes.code === 0 ? jobRes.data : [];
         const analyses = analysisRes.code === 0 ? analysisRes.data : [];
 
         renderStats(resumes, jobs, analyses, {
-          resumes: resumeRes.code === 0,
+          resumes: resumeRes.code === 0, // 把成功与否一并传进去，卡片才能区分「0 条」与「加载失败」
           jobs: jobRes.code === 0,
           analyses: analysisRes.code === 0
         });
@@ -320,34 +351,38 @@
         if (resumeRes.code === 0) renderMini(resumes); else miniError(resumeRes.message);
         if (analysisRes.code === 0) renderRecent(analyses); else recentError(analysisRes.message);
 
+        // 把失败原因去重后逐条提示，避免同一错误弹多次
         const msgs = [...new Set([resumeRes, jobRes, analysisRes]
           .filter((r) => r.code !== 0)
           .map((r) => r.message)
           .filter(Boolean))];
         msgs.forEach((m) => App.toast(m, 'error'));
       } catch (err) {
+        // Promise.all 本身抛错（如本地会话数据损坏）时的兜底
         renderStats([], [], [], { resumes: false, jobs: false, analyses: false });
         miniError('请检查浏览器存储后重试');
         recentError('请检查浏览器存储后重试');
         App.toast('数据加载失败，请重试', 'error');
       } finally {
-        loadingData = false;
+        loadingData = false; // 无论成败都解锁
       }
     }
 
+    // 最近分析区的点击委托：重试按钮与「查看」
     el.recent.addEventListener('click', (e) => {
-      if (e.target.closest('[data-retry]')) { load(); return; }
-      const viewBtn = e.target.closest('[data-view]');
-      const row = e.target.closest('tr[data-task]');
+      if (e.target.closest('[data-retry]')) { load(); return; } // 点重试
+      const viewBtn = e.target.closest('[data-view]'); // 点「查看」按钮
+      const row = e.target.closest('tr[data-task]'); // 或直接点整行
       const id = viewBtn ? viewBtn.dataset.view : (row ? row.dataset.task : null);
-      if (id) location.href = `analysis.html?task=${encodeURIComponent(id)}`;
+      if (id) location.href = `analysis.html?task=${encodeURIComponent(id)}`; // 跳到分析详情页
     });
 
+    // 简历区的点击委托：只处理重试
     el.mini.addEventListener('click', (e) => {
       if (e.target.closest('[data-retry]')) load();
     });
 
-    load();
+    load(); // 进入页面即加载
   })();
 </script>
 </body>

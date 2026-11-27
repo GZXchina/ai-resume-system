@@ -5,85 +5,124 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>API 控制台 · 简历工坊</title>
 <link rel="stylesheet" href="../styles.css">
+<!-- 本页专用样式：双栏布局、HTTP 方法徽标、请求行省略、编辑器行网格、结果代码块、开关与折叠面板 -->
 <style>
+  /* 主布局：左侧配置列表（1.55 份宽）、右侧测试台（至少 330px） */
   .api-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(330px, .85fr); gap: 18px; align-items: start; }
+  /* 窄屏退化为单列，避免两栏互相挤压 */
   @media (max-width: 1180px) { .api-grid { grid-template-columns: 1fr; } }
+  /* HTTP 方法徽标：等宽字体、居中对齐，最小宽度保证 GET/POST 宽度一致 */
   .method-badge {
     display: inline-flex; align-items: center; justify-content: center; min-width: 52px;
     padding: 2px 7px; border-radius: 6px; font-family: var(--font-mono); font-size: 10.5px;
     font-weight: 700; letter-spacing: .04em; border: 1px solid transparent;
   }
+  /* 各方法配色：GET 绿、POST 蓝、PUT/PATCH 橙、DELETE 红、HEAD/OPTIONS 灰 */
   .method-GET { color: #1F6B4F; background: #EAF6F0; border-color: #CDE7D9; }
   .method-POST { color: #1B4D6B; background: #EAF2F8; border-color: #CBDDEB; }
   .method-PUT, .method-PATCH { color: #7A5216; background: #FEF7EC; border-color: #F0DCBC; }
   .method-DELETE { color: #8E1B13; background: #FDF3F2; border-color: #F5D3D0; }
   .method-HEAD, .method-OPTIONS { color: var(--ink-sub); background: #F1EEE7; border-color: #E1DCD1; }
+  /* 地址行：单行省略，完整地址放到 title 里悬停查看 */
   .url-line {
     font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-sub);
     max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
+  /* 表格单元格默认不换行；主/副标题单元格例外，允许换行 */
   .api-grid .tbl th, .api-grid .tbl td { white-space: nowrap; }
   .api-grid .cell-main, .api-grid .cell-sub { white-space: normal; }
+  /* 操作按钮紧凑排列并右对齐 */
   .api-grid .actions { display: flex; gap: 4px; justify-content: flex-end; }
+  /* 编辑器分区：用上边框和间距分隔各配置区块 */
   .editor-block { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 16px; }
+  /* 第一个分区不需要分隔线 */
   .editor-block:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+  /* 分区标题行：标题左、操作按钮右 */
   .editor-block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
   .editor-block-title { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+  /* 动态行容器：纵向排列 */
   .kv-editor { display: flex; flex-direction: column; gap: 8px; }
+  /* 请求头行网格：名称 / 值 / 启用 / 删除 */
   .header-row { display: grid; grid-template-columns: 1fr 1.4fr auto auto; gap: 8px; align-items: center; }
+  /* 参数行网格：名称 / 类型 / 当前值 / 默认值 / 启用 / 删除 */
   .param-row { display: grid; grid-template-columns: 1fr .78fr 1fr 1fr auto auto; gap: 8px; align-items: center; }
+  /* 动态行内控件统一降高与小字号，保证一行放得下 */
   .header-row .input, .param-row .input, .header-row .select, .param-row .select { height: 34px; font-size: 12px; }
+  /* 「启用」小标签：复选框与文字同一基线 */
   .row-flag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-sub); white-space: nowrap; }
+  /* 结果概要：三列等宽卡片 */
   .result-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
   .result-meta .item { background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; }
   .result-meta .k { font-size: 10.5px; color: var(--ink-faint); letter-spacing: .05em; }
   .result-meta .v { margin-top: 3px; font-family: var(--font-mono); font-size: 14px; font-weight: 700; }
+  /* 深色代码块：响应体展示，长内容内部滚动 */
   .result-box {
     background: #10241E; color: #DCE9E1; border-radius: 10px; padding: 12px 14px;
     font-family: var(--font-mono); font-size: 11.5px; line-height: 1.65; max-height: 300px;
     overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 0;
   }
+  /* 浅色代码块：用于展示请求内容与调用示例 */
   .result-box--light { background: #F7F5EF; color: #2C3A33; border: 1px solid var(--border); }
   .result-title { font-size: 11px; font-weight: 700; color: var(--ink-faint); letter-spacing: .06em; margin: 12px 0 6px; }
   .result-title:first-child { margin-top: 0; }
+  /* 详情行：左侧固定宽度的键，右侧自适应值 */
   .detail-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.6; }
   .detail-row .k { color: var(--ink-faint); flex: 0 0 58px; }
   .detail-row .v { color: var(--ink); min-width: 0; word-break: break-all; }
+  /* 侧栏空态 */
   .side-empty { padding: 26px 12px; text-align: center; color: var(--ink-faint); font-size: 12px; }
   .mini-label { font-size: 10.5px; color: var(--ink-faint); letter-spacing: .04em; }
+  /* 开关行：隐藏原生 checkbox，用伪元素画滑块 */
   .switch-row { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--ink-sub); cursor: pointer; user-select: none; }
   .switch-row input { position: absolute; opacity: 0; width: 0; height: 0; }
+  /* 开关轨道 */
   .switch { position: relative; width: 34px; height: 19px; border-radius: 999px; background: #D9D4C8; transition: background .15s ease; flex: 0 0 auto; }
+  /* 开关滑块：圆形白色，带投影 */
   .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .15s ease; }
+  /* 勾选后轨道换成主色、滑块右移 */
   .switch-row input:checked + .switch { background: var(--pine-700); }
   .switch-row input:checked + .switch::after { transform: translateX(15px); }
+  /* 密码框：右侧留出眼睛按钮的空间 */
   .password-wrap { position: relative; }
   .password-wrap .input { padding-right: 42px; }
+  /* 眼睛按钮：绝对定位在输入框右侧并垂直居中 */
   .password-eye { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-faint); cursor: pointer; display: grid; place-items: center; }
+  /* 悬停时按钮背景与图标加深，提示可点击 */
   .password-eye:hover { background: var(--surface-2); color: var(--ink); }
   .password-eye [data-icon] svg { width: 16px; height: 16px; }
+  /* 带计数的输入框：右侧留出字数位置 */
   .input-count-wrap { position: relative; }
   .input-count-wrap .input { padding-right: 54px; }
   .char-count { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 10.5px; color: var(--ink-faint); font-family: var(--font-mono); }
+  /* 折叠面板标题按钮：整行可点，去掉默认按钮样式 */
   .collapse-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0; border: 0; background: transparent; color: var(--ink); font-size: 12.5px; font-weight: 700; cursor: pointer; }
   .collapse-head [data-icon] svg { width: 15px; height: 15px; transition: transform .15s ease; color: var(--ink-faint); }
+  /* 展开时箭头翻转 180 度 */
   .collapse-head[aria-expanded="true"] [data-icon] svg { transform: rotate(180deg); }
   .collapse-body { margin-top: 12px; }
+  /* Token 输入区两列 */
   .token-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .token-field { display: flex; flex-direction: column; gap: 6px; }
+  /* 快捷数值按钮组 */
   .quick-chips { display: flex; flex-wrap: wrap; gap: 5px; }
   .quick-chip { border: 1px solid var(--border); background: var(--surface); color: var(--ink-sub); font-size: 10.5px; padding: 3px 8px; border-radius: 6px; cursor: pointer; font-family: var(--font-mono); }
   .quick-chip:hover { border-color: var(--pine-500); color: var(--pine-700); }
+  /* 单选胶囊：是否支持图片 */
   .radio-pills { display: flex; gap: 8px; flex-wrap: wrap; }
   .radio-pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; font-size: 12px; color: var(--ink-sub); cursor: pointer; background: var(--surface); }
   .radio-pill input { accent-color: var(--pine-700); }
+  /* 选中态：主色描边 + 浅绿底 + 加粗 */
   .radio-pill:has(input:checked) { border-color: var(--pine-500); background: var(--pine-50); color: var(--pine-700); font-weight: 600; }
+  /* 最终请求地址预览：虚线框提示这是推导结果而非输入项 */
   .final-url { margin-top: 2px; font-family: var(--font-mono); font-size: 10.5px; color: var(--pine-700); background: var(--pine-50); border: 1px dashed #D5E6DE; border-radius: 7px; padding: 6px 9px; word-break: break-all; }
   .section-note { font-size: 11px; color: var(--ink-faint); line-height: 1.5; }
+  /* 窄屏 Token 区改为单列 */
   @media (max-width: 720px) { .token-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
+<!-- data-page 供 app.js 高亮「API 控制台」导航项 -->
 <body data-page="api-console">
+<!-- ==================== 左侧固定导航（学生端） ==================== -->
 <aside class="app-nav">
   <div class="brand">
     <div class="brand-mark">简</div>
@@ -109,6 +148,7 @@
     </div>
   </div>
 </aside>
+<!-- ==================== 右侧主内容区 ==================== -->
 <main class="app-content">
   <div class="content-wrap">
     <div class="breadcrumb reveal">
@@ -117,6 +157,7 @@
       <span>API 控制台</span>
     </div>
 
+    <!-- 页头：标题说明 + 同步本地配置（带待同步数量角标）+ 新建 API -->
     <div class="page-head reveal" style="--d:1">
       <div>
         <h1 class="page-title">API 控制台</h1>
@@ -128,6 +169,7 @@
       </div>
     </div>
 
+    <!-- 使用流程说明：把操作顺序与脚本调用方式讲清楚 -->
     <div class="banner banner--info reveal" style="--d:2">
       <span data-icon="info"></span>
       <div>
@@ -136,11 +178,13 @@
       </div>
     </div>
 
+    <!-- 离线提示：接口不可用、展示本机缓存时显示，由 load() 控制 -->
     <div class="banner banner--warn reveal hidden" id="offlineBanner" style="--d:2;margin-top:12px">
       <span data-icon="alert-triangle"></span>
       <div id="offlineText">云端暂不可用，当前展示的是本机缓存。</div>
     </div>
 
+    <!-- 工具栏：搜索 + 分组/标签筛选 + 条数统计 -->
     <div class="toolbar reveal" style="--d:3">
       <div class="search-box">
         <span data-icon="search"></span>
@@ -153,6 +197,7 @@
       </div>
     </div>
 
+    <!-- 双栏主体：左侧配置列表，右侧测试台与调用示例 -->
     <div class="api-grid reveal" style="--d:4">
       <section class="card">
         <div class="tbl-wrap">
@@ -170,6 +215,7 @@
       </section>
 
       <aside class="stack">
+        <!-- 测试台：选中配置后展示其概要并可发起真实调用 -->
         <section class="card">
           <div class="card-head">
             <div>
@@ -179,6 +225,7 @@
             <span class="tag tag-neutral" id="testBadge">未选择</span>
           </div>
           <div class="card-body">
+            <!-- 未选中时的占位，与下方 testPanel 互斥显示 -->
             <div id="testEmpty" class="side-empty">还没有可测试的配置，先新建一个 API。</div>
             <div id="testPanel" class="hidden">
               <div class="detail-row"><span class="k">名称</span><span class="v" id="selName">—</span></div>
@@ -189,11 +236,13 @@
                 <button class="btn btn-primary btn-sm" id="invokeBtn" type="button"><span data-icon="play"></span>发起调用</button>
                 <button class="btn btn-outline btn-sm" id="editSelectedBtn" type="button"><span data-icon="edit-3"></span>编辑配置</button>
               </div>
+              <!-- 调用结果容器：成功后写入状态码/耗时/请求与响应 -->
               <div id="invokeResult" class="hidden" style="margin-top:14px"></div>
             </div>
           </div>
         </section>
 
+        <!-- 调用示例：按选中配置的参数生成可直接粘贴的代码 -->
         <section class="card card--quiet">
           <div class="card-head">
             <div>
@@ -215,42 +264,46 @@
 <script src="../api.js"></script>
 <script src="../app.js"></script>
 <script>
+  // 初始化外壳：校验登录态、渲染导航与图标
   App.init({ role: 'student', page: 'api-console' });
 
+// 页面逻辑 IIFE，隔离作用域
 (function () {
-  const $ = App.qs;
-  const apiBody = $('#apiBody');
-  const listCount = $('#listCount');
-  const searchInput = $('#searchInput');
-  const groupSelect = $('#groupSelect');
-  const tagSelect = $('#tagSelect');
-  const newBtn = $('#newBtn');
-  const syncBtn = $('#syncBtn');
-  const pendingBadge = $('#pendingBadge');
-  const offlineBanner = $('#offlineBanner');
-  const offlineText = $('#offlineText');
+  const $ = App.qs; // 简写选择器
+  const apiBody = $('#apiBody'); // 配置列表 tbody
+  const listCount = $('#listCount'); // 条数统计
+  const searchInput = $('#searchInput'); // 搜索框
+  const groupSelect = $('#groupSelect'); // 分组筛选
+  const tagSelect = $('#tagSelect'); // 标签筛选
+  const newBtn = $('#newBtn'); // 新建按钮
+  const syncBtn = $('#syncBtn'); // 同步本地配置按钮
+  const pendingBadge = $('#pendingBadge'); // 待同步数量角标
+  const offlineBanner = $('#offlineBanner'); // 离线提示条
+  const offlineText = $('#offlineText'); // 离线提示文案
 
-  const testEmpty = $('#testEmpty');
-  const testPanel = $('#testPanel');
-  const testBadge = $('#testBadge');
-  const testSub = $('#testSub');
-  const selName = $('#selName');
-  const selRequest = $('#selRequest');
-  const selModel = $('#selModel');
-  const selGroup = $('#selGroup');
-  const invokeResult = $('#invokeResult');
-  const snippet = $('#snippet');
+  const testEmpty = $('#testEmpty'); // 测试台空态
+  const testPanel = $('#testPanel'); // 测试台详情面板
+  const testBadge = $('#testBadge'); // 测试台状态标签
+  const testSub = $('#testSub'); // 测试台副标题
+  const selName = $('#selName'); // 选中配置名称
+  const selRequest = $('#selRequest'); // 选中配置请求行
+  const selModel = $('#selModel'); // 选中配置模型
+  const selGroup = $('#selGroup'); // 选中配置分组与标签
+  const invokeResult = $('#invokeResult'); // 调用结果容器
+  const snippet = $('#snippet'); // 代码示例
 
-  let items = [];
-  let groups = [];
-  let tags = [];
-  let selectedId = null;
-  let searchTimer = null;
+  let items = []; // 当前筛选后的配置列表
+  let groups = []; // 可选分组（来自接口聚合）
+  let tags = []; // 可选标签（来自接口聚合）
+  let selectedId = null; // 当前选中配置 id，用于右侧测试台
+  let searchTimer = null; // 搜索防抖定时器
 
+  // 按请求方法生成徽标 class，未知方法按 GET 处理
   const METHOD_CLASS = (m) => 'method-' + String(m || 'GET').toUpperCase();
 
   /* ---------------- 模型扩展（v2.6） ---------------- */
 
+  // 模型系列预置：auth 为鉴权头名，context/output 为推荐容量，image 为是否支持图片
   const MODEL_SERIES = {
     default: { label: '默认', auth: 'Authorization', context: 0, output: 0, image: false },
     openai: { label: 'OpenAI', auth: 'Authorization', context: 128000, output: 16384, image: true },
@@ -262,13 +315,17 @@
     kimi: { label: 'Kimi', auth: 'Authorization', context: 262144, output: 8192, image: false },
     custom: { label: '自定义 / 私有网关', auth: 'Authorization', context: 0, output: 0, image: false }
   };
+  // 视为「鉴权头」的名称集合：填写 API Key 时会替换掉同名的自定义请求头
   const AUTH_HEADER_NAMES = ['Authorization', 'x-api-key', 'x-goog-api-key'];
+  // 扩展字段的默认值，用于新建配置与回填时补齐缺失项
   const EXTRA_DEFAULTS = {
     apiFormat: 'openai', fullUrl: false, modelId: '', displayName: '', modelSeries: 'default',
     contextTokens: 0, maxOutputTokens: 0, toolRounds: 500, supportsImage: false
   };
+  // 取某系列的中文名称，未知系列退回「默认」
   const seriesLabel = (key) => (MODEL_SERIES[key] || MODEL_SERIES.default).label;
 
+  // 把 Token 数格式化成 128k / 1Mi 这类短写法，便于输入框显示
   function formatTokens(value) {
     const n = Number(value) || 0;
     if (!n) return '';
@@ -279,14 +336,16 @@
     return String(n);
   }
 
+  // 推算实际请求地址：OpenAI 格式且未勾「完整 URL」时自动补 /chat/completions
   function effectiveUrl(item) {
     const extra = item.extra || EXTRA_DEFAULTS;
     const url = item.url || '';
     if (extra.apiFormat !== 'openai' || extra.fullUrl) return url;
-    const base = url.replace(/\/+$/, '');
+    const base = url.replace(/\/+$/, ''); // 去掉结尾斜杠，避免出现双斜杠
     return base.endsWith('/chat/completions') ? base : base + '/chat/completions';
   }
 
+  // 生成 OpenAI 格式的请求体模板，{{input}} 为后续替换的输入占位
   function modelBodyTemplate(modelId) {
     return JSON.stringify({
       model: modelId || '在此填写模型 ID',
@@ -300,6 +359,7 @@
 
   /* ---------------- 列表 ---------------- */
 
+  // 重建分组与标签下拉；尽量保留用户已选的筛选项
   function renderFilters(data) {
     groups = data.groups || [];
     tags = data.tags || [];
@@ -309,21 +369,24 @@
       + groups.map((g) => `<option value="${App.esc(g)}">${App.esc(g)}</option>`).join('');
     tagSelect.innerHTML = '<option value="">全部标签</option>'
       + tags.map((t) => `<option value="${App.esc(t)}">${App.esc(t)}</option>`).join('');
+    // 仅当旧值仍存在于新选项中才回填，否则回落到「全部」
     if (keepGroup && groups.includes(keepGroup)) groupSelect.value = keepGroup;
     if (keepTag && tags.includes(keepTag)) tagSelect.value = keepTag;
   }
 
+  // 生成单行配置 HTML
   function rowHTML(item) {
     const tagsHTML = (item.tags || []).map((t) => `<span class="chip">${App.esc(t)}</span>`).join('');
     const extra = item.extra || {};
-    const title = extra.displayName || item.name;
+    const title = extra.displayName || item.name; // 优先展示自定义显示名
     const subParts = [];
+    // 副标题依次拼：原配置名（与显示名不同时）、分组、模型 ID、系列、停用标记、更新时间
     if (extra.displayName && extra.displayName !== item.name) subParts.push(item.name);
     subParts.push(item.group || '默认分组');
     if (extra.modelId) subParts.push(extra.modelId);
     if (extra.modelSeries && extra.modelSeries !== 'default') subParts.push(seriesLabel(extra.modelSeries));
     if (!item.enabled) subParts.push('已停用');
-    subParts.push('更新 ' + App.esc((item.updatedAt || '').slice(5)));
+    subParts.push('更新 ' + App.esc((item.updatedAt || '').slice(5))); // 只显示月-日部分
     return `
       <tr data-id="${item.id}">
         <td>
@@ -346,9 +409,11 @@
       </tr>`;
   }
 
+  // 渲染列表；同时处理空态与「选中项已被筛掉」的情况
   function renderList() {
     listCount.textContent = `共 ${items.length} 个配置`;
     if (!items.length) {
+      // 区分「筛选无结果」与「一条都没有」，给出不同的主操作
       const hasFilter = searchInput.value.trim() || groupSelect.value || tagSelect.value;
       apiBody.innerHTML = `
         <tr><td colspan="3">
@@ -367,10 +432,12 @@
     }
     apiBody.innerHTML = items.map(rowHTML).join('');
     App.renderIcons(apiBody);
+    // 选中项已不在当前结果中时清空选择，避免右侧展示过期数据
     if (selectedId && !items.some((it) => String(it.id) === String(selectedId))) selectedId = null;
     renderSide();
   }
 
+  // 列表骨架屏：3 行占位
   function renderSkeleton() {
     apiBody.innerHTML = Array.from({ length: 3 }).map(() => `
       <tr>
@@ -380,9 +447,10 @@
       </tr>`).join('');
   }
 
+  // 加载配置列表：带上搜索词与分组/标签筛选
   async function load() {
     renderSkeleton();
-    offlineBanner.classList.add('hidden');
+    offlineBanner.classList.add('hidden'); // 每次加载先收起上一次的离线提示
     const res = await Api.Custom.list({
       q: searchInput.value.trim(),
       group: groupSelect.value,
@@ -407,6 +475,7 @@
     items = data.items || [];
     renderFilters(data);
     if (data.offline) {
+      // 接口降级到本地缓存：明确告知用户数据来源与条数
       offlineBanner.classList.remove('hidden');
       offlineText.textContent = '云端暂不可用，已切换到本机缓存（' + items.length + ' 条）。' + (data.offlineMessage || '');
     }
@@ -414,6 +483,7 @@
     refreshPending();
   }
 
+  // 刷新「待同步」角标：数量为 0 时隐藏
   async function refreshPending() {
     const n = await Api.Custom.pendingCount();
     pendingBadge.textContent = n;
@@ -422,15 +492,19 @@
 
   /* ---------------- 右侧测试台 ---------------- */
 
+  // 从列表中取当前选中项
   function selected() {
     return items.find((it) => String(it.id) === String(selectedId)) || null;
   }
 
+  // 渲染右侧测试台与代码示例
   function renderSide() {
     const item = selected();
+    // 有无选中决定显示空态还是详情面板
     testEmpty.classList.toggle('hidden', !!item);
     testPanel.classList.toggle('hidden', !item);
     if (!item) {
+      // 无选中：全部字段回到占位符
       testBadge.textContent = '未选择';
       testBadge.className = 'tag tag-neutral';
       testSub.textContent = '从左侧选择一个配置后可发起真实请求';
@@ -441,20 +515,24 @@
       snippet.textContent = '// 先在左侧选择一个配置生成示例';
       return;
     }
+    // 有选中：按启用状态显示不同标签与配色
     testBadge.textContent = item.enabled ? '可调用' : '已停用';
     testBadge.className = 'tag ' + (item.enabled ? 'tag-success' : 'tag-warn');
     testSub.textContent = '真实请求由服务端代发，避免浏览器跨域';
     const extra = item.extra || {};
     selName.textContent = extra.displayName || item.name;
     selRequest.textContent = item.method + ' ' + effectiveUrl(item);
+    // 模型一栏：模型 ID 与系列名拼接，没有则占位
     selModel.textContent = extra.modelId
       ? extra.modelId + (extra.modelSeries && extra.modelSeries !== 'default' ? ' · ' + seriesLabel(extra.modelSeries) : '')
       : '—';
     selGroup.textContent = (item.group || '默认分组') + ((item.tags || []).length ? ' · ' + item.tags.join(' / ') : '');
+    // 用启用中的参数生成示例入参对象（当前值优先，其次默认值）
     const paramExample = {};
     (item.params || []).filter((p) => p.enabled !== false).forEach((p) => {
       paramExample[p.name] = p.value || p.defaultValue || '';
     });
+    // 拼出可直接粘贴的调用示例；入参 JSON 做缩进对齐
     snippet.textContent =
       `// ${extra.displayName || item.name}\n`
       + `const res = await Api.Custom.invoke('${item.id}', {\n`
@@ -470,13 +548,16 @@
     snippet.textContent += `\n\n// 或按名称调用\nconst same = await Api.Custom.invokeByName('${item.name}');`;
   }
 
+  // 响应体美化：Content-Type 或内容形态判定为 JSON 时格式化缩进
   function prettyBody(text, contentType) {
     if (!text) return '（空响应体）';
     const isJson = /json/i.test(contentType || '') || /^\s*[\{\[]/.test(text);
     if (!isJson) return text;
+    // 解析失败则原样返回，避免把非法 JSON 也「美化」成异常
     try { return JSON.stringify(JSON.parse(text), null, 2); } catch (e) { return text; }
   }
 
+  // 渲染调用/测试结果：概要三指标 + 实际请求 + 响应体
   function renderResult(container, data) {
     const ok = !!data.ok;
     const meta = `
@@ -491,11 +572,13 @@ ${App.esc(Object.entries(data.requestHeaders || {}).map(([k, v]) => k + ': ' + v
 ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       <div class="result-title">响应${data.bodyTruncated ? '（已截断至 64KB）' : ''}</div>
       <pre class="result-box">${App.esc(prettyBody(data.body, (data.responseHeaders || {})['content-type'] || (data.responseHeaders || {})['Content-Type']))}</pre>`;
+    // 失败时在顶部插入告警条，其余结构保持一致便于对照
     container.innerHTML = (ok ? '' : `<div class="banner banner--danger" style="margin-bottom:12px"><span data-icon="alert-triangle"></span><div>${App.esc(data.message || '请求失败')}</div></div>`) + meta;
     container.classList.remove('hidden');
     App.renderIcons(container);
   }
 
+  // 对当前选中配置发起一次真实调用（不带覆盖参数）
   async function invokeSelected() {
     const item = selected();
     if (!item) return;
@@ -515,13 +598,16 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       return;
     }
     renderResult(invokeResult, res.data || {});
+    // 请求链路成功但目标返回非 2xx 时用 info 提示，不误报为失败
     App.toast(res.data && res.data.ok ? '调用成功' : '调用完成，但返回非 2xx', res.data && res.data.ok ? 'success' : 'info');
   }
 
   /* ---------------- 配置编辑器 ---------------- */
 
+  // 生成一行请求头编辑器；masked 表示该头在服务端已加密，值是掩码
   function headerRowHTML(h) {
     const masked = !!(h && h.masked);
+    // 已加密的头，输入框提示「留空保持不变」
     const placeholder = masked
       ? '已加密：' + (h.value || '****') + '（留空保持不变）'
       : '值，如 Bearer xxx';
@@ -534,6 +620,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       </div>`;
   }
 
+  // 生成一行查询参数编辑器；类型影响调用前的校验
   function paramRowHTML(p) {
     const type = (p && p.type) || 'string';
     const options = ['string', 'number', 'boolean', 'array', 'object']
@@ -549,19 +636,24 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       </div>`;
   }
 
+  // 打开配置编辑弹窗；item 为 null 表示新建
   function openEditor(item) {
     const isEdit = !!item;
+    // 新建时给一份带默认值的空配置，保证各输入框有初始值
     const data = item || {
       method: 'POST', url: '', group: '', tags: [], headers: [], params: [],
       bodyType: 'json', body: '', timeoutMs: 15000, retries: 0, enabled: true,
       extra: Object.assign({}, EXTRA_DEFAULTS)
     };
+    // 合并默认扩展字段，兼容早期数据缺少新字段的情况
     const extra = Object.assign({}, EXTRA_DEFAULTS, data.extra || {});
     if (!isEdit) extra.apiFormat = 'openai';
+    // 查找已保存的鉴权头（有值或已掩码），用于提示「沿用原密钥」
     const storedAuth = (data.headers || []).find(
       (h) => AUTH_HEADER_NAMES.includes(h.name) && (h.hasValue || h.masked)
     ) || null;
     const displayName = extra.displayName || '';
+    // 请求体初值：已有则用已有内容，OpenAI 格式且为空时套用模板
     const bodyValue = data.body || (extra.apiFormat === 'openai' ? modelBodyTemplate(extra.modelId) : '');
     const methodOptions = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
       .map((x) => `<option value="${x}"${x === data.method ? ' selected' : ''}>${x}</option>`).join('');
@@ -569,9 +661,11 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       .map(([v, label]) => `<option value="${v}"${v === data.bodyType ? ' selected' : ''}>${label}</option>`).join('');
     const seriesOptions = Object.entries(MODEL_SERIES)
       .map(([key, cfg]) => `<option value="${key}"${key === extra.modelSeries ? ' selected' : ''}>${cfg.label}</option>`).join('');
+    // 密钥输入框占位：已有密钥时提示掩码与「留空保持」
     const apiKeyPlaceholder = storedAuth
       ? '已加密：' + (storedAuth.value || '****') + '（留空保持不变）'
       : '请输入 API Key';
+    // 工具调用轮数：老数据可能为 null，按格式给一个合理默认
     const toolRoundsValue = extra.toolRounds != null
       ? extra.toolRounds
       : (extra.apiFormat === 'openai' ? 500 : 0);
@@ -660,6 +754,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
                   <span class="field-label" style="margin:0">上下文窗口（Token）</span>
                   <span class="small faint">留空则使用该系列推荐值</span>
                 </div>
+                <!-- 输入框为空时占位文案会提示该系列的推荐值 -->
                 <div class="token-grid">
                   <div class="token-field">
                     <div class="mini-label">输入</div>
@@ -742,6 +837,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
             <div class="editor-block-title">请求参数（查询串）</div>
             <button class="btn btn-outline btn-sm" type="button" data-act="addParam"><span data-icon="plus"></span>添加参数</button>
           </div>
+          <!-- 参数行的列标题，与下方 param-row 网格列一一对应 -->
           <div class="param-row" style="margin-bottom:6px">
             <span class="mini-label">参数名</span><span class="mini-label">类型</span>
             <span class="mini-label">当前值</span><span class="mini-label">默认值</span><span class="mini-label">启用</span><span></span>
@@ -774,6 +870,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
                <button class="btn btn-primary" type="button" data-act="save"><span data-icon="save"></span>保存配置</button>`
     });
 
+    // 缓存弹窗内所有节点，避免事件回调里反复查询
     const bodyEl = m.body;
     const pick = (sel) => bodyEl.querySelector(sel);
     const headerEditor = pick('#headerEditor');
@@ -789,6 +886,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
     const modelIdReq = pick('#modelIdReq');
     const detectModelsBtn = pick('#detectModelsBtn');
     const modelPickerHost = pick('#edModelPicker');
+    // 侦测到的模型用统一下拉呈现，选中后自动填充能力参数
     const modelPickerCtl = App.picker(modelPickerHost, {
       placeholder: '默认',
       items: [],
@@ -820,17 +918,19 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
     const imageRadios = Array.from(bodyEl.querySelectorAll('input[name="edSupportsImage"]'));
     const saveBtn = m.el.querySelector('[data-act="save"]');
     const testBtn = m.el.querySelector('[data-act="test"]');
-    let imageTouched = false;
-    let lastModelId = (extra.modelId || '').trim();
-    let detectedModels = [];
-    let discovering = false;
-    let lastDiscoverSignature = '';
+    let imageTouched = false; // 用户是否手动改过图片开关（改过就不再被系列默认值覆盖）
+    let lastModelId = (extra.modelId || '').trim(); // 上次写入请求体的模型 ID，用于判断是否可安全同步
+    let detectedModels = []; // 侦测到的模型列表
+    let discovering = false; // 是否正在侦测
+    let lastDiscoverSignature = ''; // 上次侦测的输入签名，避免重复侦测
 
+    // 当前是否为 OpenAI 格式
     const isOpenAI = () => apiFormatEl.value === 'openai';
 
+    // 根据请求体类型同步输入框可用性、占位文案与提示
     function syncBodyHint() {
       const type = bodyTypeEl.value;
-      bodyElInput.disabled = type === 'none';
+      bodyElInput.disabled = type === 'none'; // 无请求体时禁用输入
       if (type === 'none') bodyElInput.placeholder = '当前类型不发送请求体';
       else if (type === 'json') bodyElInput.placeholder = '{\n  "key": "value"\n}';
       else if (type === 'form') bodyElInput.placeholder = 'username=linzhiyuan\npage=1';
@@ -841,6 +941,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
           : type === 'json' ? '保存与测试前会校验 JSON 是否合法' : '';
     }
 
+    // 实时预览最终请求地址（OpenAI 格式会自动补路径）
     function updateFinalUrl() {
       const url = urlEl.value.trim();
       let final = url;
@@ -849,9 +950,10 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         final = base ? (base.endsWith('/chat/completions') ? base : base + '/chat/completions') : '';
       }
       finalUrlPreview.textContent = final ? '最终请求地址：' + final : '';
-      finalUrlPreview.classList.toggle('hidden', !final);
+      finalUrlPreview.classList.toggle('hidden', !final); // 无地址时隐藏预览
     }
 
+    // 根据系列与密钥输入情况给出密钥说明（新填 / 沿用已存 / 待填写）
     function syncApiKeyHint() {
       const target = (MODEL_SERIES[modelSeriesEl.value] || MODEL_SERIES.default).auth;
       const headerLabel = target === 'Authorization' ? 'Bearer' : target;
@@ -864,23 +966,26 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       }
     }
 
+    // 用当前模型 ID 重新生成请求体模板
     function fillModelBody() {
       lastModelId = modelIdEl.value.trim();
       bodyElInput.value = modelBodyTemplate(lastModelId);
     }
 
     /** 模型 ID 变化时，仅当请求体里的 model 还是占位符/旧值时才同步，避免覆盖用户自定义内容。 */
+    // 把请求体 JSON 中的 model 字段更新为新模型 ID
     function syncModelIdInBody() {
-      if (!isOpenAI()) return;
+      if (!isOpenAI()) return; // 仅 OpenAI 格式有 model 字段
       const modelId = modelIdEl.value.trim();
       if (!bodyElInput.value.trim()) {
-        fillModelBody();
+        fillModelBody(); // 请求体为空：直接套模板
         return;
       }
       let parsed;
-      try { parsed = JSON.parse(bodyElInput.value); } catch (e) { return; }
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+      try { parsed = JSON.parse(bodyElInput.value); } catch (e) { return; } // 非法 JSON 不处理
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return; // 必须是对象
       const current = typeof parsed.model === 'string' ? parsed.model : '';
+      // 只有仍是占位符、上次写入的值或空值时，才认为可以安全覆盖
       if (current === '在此填写模型 ID' || current === lastModelId || current === '') {
         parsed.model = modelId;
         bodyElInput.value = JSON.stringify(parsed, null, 2);
@@ -888,19 +993,20 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       }
     }
 
+    // 把侦测到的模型信息填入表单（ID、系列、容量、图片支持、展示名）
     function applyDetectedModel(model) {
       if (!model) return;
       modelIdEl.value = model.id;
-      const seriesKey = MODEL_SERIES[model.series] ? model.series : 'custom';
+      const seriesKey = MODEL_SERIES[model.series] ? model.series : 'custom'; // 未知系列按自定义
       modelSeriesEl.value = seriesKey;
       const cfg = MODEL_SERIES[seriesKey];
-      const context = model.contextTokens || cfg.context;
+      const context = model.contextTokens || cfg.context; // 模型自带值优先，其次系列推荐
       const output = model.maxOutputTokens || cfg.output;
       contextTokensEl.value = context ? formatTokens(context) : '';
       maxOutputTokensEl.value = output ? formatTokens(output) : '';
-      imageTouched = true;
+      imageTouched = true; // 已由侦测结果覆盖，后续系列切换不再改动
       imageRadios.forEach((r) => { r.checked = (r.value === 'true') === !!model.supportsImage; });
-      if (!displayNameEl.value.trim()) displayNameEl.value = model.id;
+      if (!displayNameEl.value.trim()) displayNameEl.value = model.id; // 展示名留空时补默认
       updateDisplayNameCount();
       syncSeries(false);
       syncModelIdInBody();
@@ -908,6 +1014,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         + (model.supportsImage ? ' · 支持图片' : '');
     }
 
+    // 侦测可用模型：向目标地址请求模型列表
     async function discoverModels() {
       const url = urlEl.value.trim();
       if (!/^https?:\/\/\S+$/i.test(url)) {
@@ -916,11 +1023,13 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         return;
       }
       const apiKey = apiKeyEl.value.trim();
+      // 新配置必须填密钥；编辑已有配置可沿用已存密钥
       if (!apiKey && !storedAuth) {
         App.toast('请先填写 API 密钥（编辑已保存配置可留空沿用）', 'error');
         apiKeyEl.focus();
         return;
       }
+      // 用「地址 + 密钥来源 + 配置 id」做签名，判断是否需要重新侦测
       const signature = url + '|' + (apiKey ? 'new' : 'stored') + '|' + (isEdit ? item.id : '');
       lastDiscoverSignature = signature;
       discovering = true;
@@ -940,6 +1049,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       App.renderIcons(detectModelsBtn);
       discovering = false;
       if (res.code !== 0) {
+        // 失败：清空签名以便下次重试，并隐藏下拉、显示失败原因
         lastDiscoverSignature = '';
         modelPickerHost.classList.add('hidden');
         modelDetectHint.textContent = res.message || '未获取到模型列表';
@@ -948,6 +1058,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         return;
       }
       detectedModels = (res.data && res.data.models) || [];
+      // 下拉项带上系列、容量与图片能力，便于用户挑选
       const pickerItems = detectedModels.map((m) => {
         const meta = [seriesLabel(m.series)];
         if (m.contextTokens) meta.push(formatTokens(m.contextTokens));
@@ -961,6 +1072,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         : '仅发现 ' + pickerItems.length + ' 个模型，按默认模型填入';
       modelDetectHint.classList.remove('hidden');
       const current = modelIdEl.value.trim();
+      // 当前模型 ID 仍在列表中时保持选中，避免覆盖用户输入
       if (current && detectedModels.some((m) => m.id === current)) {
         modelPickerCtl.setValue(current);
       }
@@ -972,6 +1084,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       App.toast('已发现 ' + detectedModels.length + ' 个模型', 'success');
     }
 
+    // 地址或密钥填写完整后自动侦测一次（同签名不重复触发）
     function maybeAutoDiscover() {
       const url = urlEl.value.trim();
       if (!/^https?:\/\/\S+$/i.test(url)) return;
@@ -982,10 +1095,11 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       discoverModels();
     }
 
+    // 切换 API 格式：OpenAI 格式会锁定方法与请求体类型，并显示完整 URL 开关
     function syncFormat() {
       const openai = isOpenAI();
       methodEl.disabled = openai;
-      if (openai) methodEl.value = 'POST';
+      if (openai) methodEl.value = 'POST'; // OpenAI 固定 POST
       bodyTypeEl.disabled = openai;
       if (openai) bodyTypeEl.value = 'json';
       methodHint.textContent = openai ? 'OpenAI Chat Completions 固定使用 POST' : '';
@@ -994,12 +1108,13 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         ? '不要以斜杠结尾；系统会自动补充 /chat/completions'
         : '通用 HTTP 格式直接使用该地址';
       fillModelBodyBtn.classList.toggle('hidden', !openai);
-      modelIdReq.classList.toggle('hidden', !openai);
+      modelIdReq.classList.toggle('hidden', !openai); // 仅 OpenAI 格式要求模型 ID
       syncBodyHint();
       updateFinalUrl();
       if (openai && !bodyElInput.value.trim()) fillModelBody();
     }
 
+    // 切换模型系列：更新容量占位提示，必要时套用图片支持默认值
     function syncSeries(applyImageDefaults) {
       const cfg = MODEL_SERIES[modelSeriesEl.value] || MODEL_SERIES.default;
       if (!contextTokensEl.value) {
@@ -1010,19 +1125,22 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         maxOutputTokensEl.placeholder = cfg.output
           ? '推荐 ' + formatTokens(cfg.output) : '输入数值，留空则使用最佳默认值';
       }
+      // 用户没手动改过图片开关时，跟随系列默认能力
       if (applyImageDefaults && !imageTouched) {
         imageRadios.forEach((r) => { r.checked = (r.value === 'true') === cfg.image; });
       }
       syncApiKeyHint();
     }
 
+    // 更新展示名的字数计数
     function updateDisplayNameCount() {
       displayNameCount.textContent = displayNameEl.value.length + '/64';
     }
 
+    // 解析 Token 输入（支持 128k / 1M 后缀），返回数值；非法时提示并返回 null
     function tokenInput(value, label, max) {
       const raw = String(value || '').trim().toLowerCase();
-      if (!raw) return 0;
+      if (!raw) return 0; // 留空视为 0，交由后端用系列推荐值
       let mult = 1;
       let text = raw;
       if (text.endsWith('k')) { mult = 1000; text = text.slice(0, -1); }
@@ -1040,16 +1158,19 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       return valueNum;
     }
 
+    // 打开弹窗后先做一次全量同步，保证首屏状态与数据一致
     syncFormat();
     syncSeries(false);
     updateDisplayNameCount();
+    // 已有非默认的高级配置时自动展开，方便用户看到
     if (extra.modelSeries !== 'default' || extra.contextTokens > 0 || extra.maxOutputTokens > 0 || extra.supportsImage) {
       advancedBody.classList.remove('hidden');
       advancedToggle.setAttribute('aria-expanded', 'true');
     }
 
+    // 折叠/展开高级配置
     advancedToggle.addEventListener('click', () => {
-      const open = advancedBody.classList.contains('hidden');
+      const open = advancedBody.classList.contains('hidden'); // 当前是收起的，则本次要展开
       advancedBody.classList.toggle('hidden', !open);
       advancedToggle.setAttribute('aria-expanded', String(open));
     });
@@ -1058,20 +1179,23 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
     urlEl.addEventListener('input', updateFinalUrl);
     modelIdEl.addEventListener('input', syncModelIdInBody);
     detectModelsBtn.addEventListener('click', discoverModels);
+    // 地址或密钥填完（change 事件）后尝试自动侦测
     urlEl.addEventListener('change', maybeAutoDiscover);
     apiKeyEl.addEventListener('change', maybeAutoDiscover);
     displayNameEl.addEventListener('input', updateDisplayNameCount);
-    modelSeriesEl.addEventListener('change', () => syncSeries(true));
-    imageRadios.forEach((r) => r.addEventListener('change', () => { imageTouched = true; }));
+    modelSeriesEl.addEventListener('change', () => syncSeries(true)); // 手动切系列时可套用图片默认值
+    imageRadios.forEach((r) => r.addEventListener('change', () => { imageTouched = true; })); // 记录用户手动改动
     bodyTypeEl.addEventListener('change', syncBodyHint);
     fillModelBodyBtn.addEventListener('click', fillModelBody);
     apiKeyEl.addEventListener('input', syncApiKeyHint);
+    // 密钥显隐切换：同步按钮 title 与无障碍标签
     toggleApiKeyBtn.addEventListener('click', () => {
       const show = apiKeyEl.type === 'password';
       apiKeyEl.type = show ? 'text' : 'password';
       toggleApiKeyBtn.title = show ? '隐藏密钥' : '显示密钥';
       toggleApiKeyBtn.setAttribute('aria-label', show ? '隐藏密钥' : '显示密钥');
     });
+    // 快捷 Token 数值：点一下填入对应输入框
     advancedBody.addEventListener('click', (e) => {
       const chip = e.target.closest('.quick-chip');
       if (!chip) return;
@@ -1079,14 +1203,17 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       if (input) input.value = chip.dataset.value;
     });
 
+    // 添加请求头行
     bodyEl.querySelector('[data-act="addHeader"]').addEventListener('click', () => {
       headerEditor.insertAdjacentHTML('beforeend', headerRowHTML(null));
       App.renderIcons(headerEditor);
     });
+    // 添加参数行
     bodyEl.querySelector('[data-act="addParam"]').addEventListener('click', () => {
       paramEditor.insertAdjacentHTML('beforeend', paramRowHTML(null));
       App.renderIcons(paramEditor);
     });
+    // 删除请求头/参数行：统一委托，兼容动态插入的行
     bodyEl.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-act]');
       if (!btn) return;
@@ -1094,6 +1221,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       if (btn.dataset.act === 'rmParam') btn.closest('.param-row').remove();
     });
 
+    // 从表单收集提交载荷；最后一步校验失败时返回 null
     function collect() {
       const headers = Array.from(headerEditor.querySelectorAll('.header-row')).map((row) => {
         const value = row.querySelector('[data-k="value"]').value;
@@ -1104,7 +1232,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
           keep: row.dataset.masked === 'true' && value === '',
           enabled: row.querySelector('[data-k="enabled"]').checked
         };
-      }).filter((h) => h.name || h.value);
+      }).filter((h) => h.name || h.value); // 丢弃空行
       const params = Array.from(paramEditor.querySelectorAll('.param-row')).map((row) => ({
         name: row.querySelector('[data-k="name"]').value.trim(),
         type: row.querySelector('[data-k="type"]').value,
@@ -1115,6 +1243,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
 
       const apiKey = apiKeyEl.value.trim();
       if (apiKey) {
+        // 填了新密钥：先移除同名鉴权头，再按系列约定写入一条新的
         const authName = (MODEL_SERIES[modelSeriesEl.value] || MODEL_SERIES.default).auth;
         for (let i = headers.length - 1; i >= 0; i -= 1) {
           if (AUTH_HEADER_NAMES.includes(headers[i].name)) headers.splice(i, 1);
@@ -1126,6 +1255,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         });
       }
 
+      // Token 与轮数做范围校验，任一非法则中止
       const contextTokens = tokenInput(contextTokensEl.value, '上下文窗口', 10000000);
       if (contextTokens == null) return null;
       const maxOutputTokens = tokenInput(maxOutputTokensEl.value, '输出 Token', 1000000);
@@ -1137,17 +1267,18 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       }
 
       const openai = isOpenAI();
-      const bodyType = openai ? 'json' : bodyTypeEl.value;
+      const bodyType = openai ? 'json' : bodyTypeEl.value; // OpenAI 格式强制 JSON
       let body = bodyType === 'none' ? '' : bodyElInput.value;
       const modelId = modelIdEl.value.trim();
-      if (openai && !body.trim()) body = modelBodyTemplate(modelId);
+      if (openai && !body.trim()) body = modelBodyTemplate(modelId); // 空体补模板
+      // 请求体里仍有占位符时，替换成真实模型 ID
       if (openai && body.includes('在此填写模型 ID')) {
         body = body.replace(/"在此填写模型 ID"/g, JSON.stringify(modelId));
       }
       const checkedImage = imageRadios.find((r) => r.checked);
 
       return {
-        id: isEdit ? item.id : undefined,
+        id: isEdit ? item.id : undefined, // 有 id 为更新，无 id 为新建
         name: nameEl.value.trim(),
         method: openai ? 'POST' : methodEl.value,
         url: urlEl.value.trim(),
@@ -1174,6 +1305,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       };
     }
 
+    // 前端校验：名称必填、地址须为 http(s)、OpenAI 格式须填模型 ID
     function validate(payload) {
       if (!payload) return false;
       const badName = !payload.name;
@@ -1182,6 +1314,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       pick('#fName').classList.toggle('invalid', badName);
       pick('#fUrl').classList.toggle('invalid', badUrl);
       pick('#fModelId').classList.toggle('invalid', badModel);
+      // 聚焦到第一个出错的控件
       if (badName) nameEl.focus();
       else if (badUrl) urlEl.focus();
       else if (badModel) modelIdEl.focus();
@@ -1189,11 +1322,13 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
     }
 
     m.el.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
+    // 重置：关闭当前弹窗后以原始数据重新打开，等价于丢弃本次修改
     m.el.querySelector('[data-act="reset"]').addEventListener('click', () => {
       m.close();
       openEditor(isEdit ? item : null);
     });
 
+    // 测试请求：只验证连通性，不落库
     testBtn.addEventListener('click', async () => {
       const payload = collect();
       if (!validate(payload)) return;
@@ -1214,6 +1349,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       App.toast(res.data && res.data.ok ? '测试通过' : '测试完成，目标返回非 2xx', res.data && res.data.ok ? 'success' : 'info');
     });
 
+    // 保存配置：成功后关闭弹窗并刷新列表
     saveBtn.addEventListener('click', async () => {
       const payload = collect();
       if (!validate(payload)) return;
@@ -1226,10 +1362,11 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       App.renderIcons(saveBtn);
       if (res.code !== 0) {
         App.toast(res.message, 'error');
+        // queued 表示已写入本地待同步队列，需要刷新角标
         if (res.queued) await refreshPending();
         return;
       }
-      selectedId = res.data.id;
+      selectedId = res.data.id; // 保存后自动选中该配置，右侧测试台同步更新
       m.close();
       App.toast(isEdit ? '配置已更新' : '配置已保存', 'success');
       load();
@@ -1240,6 +1377,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
 
   newBtn.addEventListener('click', () => openEditor(null));
 
+  // 列表操作委托：新建 / 重试 / 清除筛选 / 编辑 / 复制 / 删除 / 测试
   apiBody.addEventListener('click', async (e) => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
@@ -1258,6 +1396,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       return;
     }
     if (act === 'del') {
+      // 删除前二次确认，并提示会影响到业务代码中的调用
       const yes = await App.confirm({
         title: '删除自定义 API',
         text: `确定删除「${App.esc(item.name)}」吗？删除后业务代码中的调用将失效。`,
@@ -1270,6 +1409,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
         if (res.queued) await refreshPending();
         return;
       }
+      // 删掉的正是当前选中项：清空右侧测试台与示例
       if (String(selectedId) === String(item.id)) {
         selectedId = null;
         invokeResult.classList.add('hidden');
@@ -1280,7 +1420,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
       return;
     }
     if (act === 'test') {
-      selectedId = el.dataset.id;
+      selectedId = el.dataset.id; // 行内「测试」等价于选中后立即调用
       renderList();
       invokeSelected();
     }
@@ -1292,6 +1432,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
     if (item) openEditor(item);
   });
 
+  // 同步本地待上传的配置：成功后提示实际同步数量与剩余待重试数量
   syncBtn.addEventListener('click', async () => {
     syncBtn.disabled = true;
     const res = await Api.Custom.syncPending();
@@ -1302,6 +1443,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
     load();
   });
 
+  // 搜索防抖：停止输入 250ms 后才请求
   searchInput.addEventListener('input', () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(load, 250);
@@ -1309,7 +1451,7 @@ ${data.requestBody ? '\n\n' + App.esc(data.requestBody) : ''}</div>
   groupSelect.addEventListener('change', load);
   tagSelect.addEventListener('change', load);
 
-  load();
+  load(); // 首屏加载
 })();
 </script>
 </body>

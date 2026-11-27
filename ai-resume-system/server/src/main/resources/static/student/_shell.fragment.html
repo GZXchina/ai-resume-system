@@ -1,9 +1,12 @@
+<!-- 学生端公共侧边栏：各页面构建时把本片段拼进页面，替换掉 main 里的 PAGE CONTENT 标记 -->
 <aside class="app-nav">
+  <!-- 顶部品牌标识 -->
   <div class="brand">
     <div class="brand-mark">简</div>
     <div class="brand-text"><strong>简历工坊</strong><span>AI RESUME STUDIO</span></div>
   </div>
   <div class="nav-group-label">学生工作区</div>
+  <!-- 主导航：data-nav 的值与 App.init({page}) 传入的 page 对应，命中项自动高亮 -->
   <nav class="nav-list" aria-label="学生端导航">
     <a class="nav-item" data-nav="dashboard" href="dashboard.html"><span class="nav-ic" data-icon="layout-dashboard"></span><span>工作台</span></a>
     <a class="nav-item" data-nav="resumes" href="resumes.html"><span class="nav-ic" data-icon="file-text"></span><span>我的简历</span></a>
@@ -14,15 +17,18 @@
     <a class="nav-item" data-nav="compare" href="compare.html"><span class="nav-ic" data-icon="target"></span><span>简历对比</span></a>
     <a class="nav-item" data-nav="api-console" href="api-console.html"><span class="nav-ic" data-icon="server"></span><span>API 控制台</span></a>
   </nav>
+  <!-- 底部：数据存储说明 + 当前用户卡片 + 退出按钮 -->
   <div class="nav-foot">
     <div class="nav-tip"><span data-icon="shield"></span><span>数据保存在本机服务与数据库</span></div>
     <div class="user-card">
+      <!-- 头像与昵称由 App.init 按登录信息填充；logoutBtn 由 App.init 绑定退出逻辑 -->
       <div class="avatar" id="navAvatar">林</div>
       <div class="user-meta"><strong id="navUserName">林知远</strong><span>学生账号</span></div>
       <button class="icon-btn" id="logoutBtn" type="button" title="退出登录" aria-label="退出登录"><span data-icon="log-out"></span></button>
     </div>
   </div>
 </aside>
+<!-- 右侧内容区：构建脚本把各页面正文填到下面的标记处 -->
 <main class="app-content">
   <!-- PAGE CONTENT -->
 </main>

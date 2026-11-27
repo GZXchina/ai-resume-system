@@ -5,26 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>后台概览 · 简历工坊</title>
 <link rel="stylesheet" href="../styles.css">
+<!-- 本页专用样式：双柱对比图、图例 -->
 <style>
+  /* 双柱容器：底部对齐，柱子等分剩余高度 */
   .bar-pair { display: flex; align-items: flex-end; justify-content: center; gap: 4px; width: 100%; flex: 1; min-height: 0; }
+  /* 图例行：色块 + 文案横向排列 */
   .legend { display: flex; align-items: center; gap: 18px; font-size: 11.5px; color: var(--ink-faint); }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  /* 图例色块：小圆角方块 */
   .legend i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
 </style>
 </head>
+<!-- data-page 供 app.js 高亮「后台概览」导航项 -->
 <body data-page="overview">
+<!-- ==================== 左侧固定导航（管理端，配色与宽度通过 --admin 修饰类区分） ==================== -->
 <aside class="app-nav app-nav--admin">
   <div class="brand">
     <div class="brand-mark">简</div>
     <div class="brand-text"><strong>简历工坊</strong><span>ADMIN CONSOLE</span></div>
   </div>
   <div class="nav-group-label">管理控制台</div>
+  <!-- 管理端只有三个入口：概览、用户、任务 -->
   <nav class="nav-list" aria-label="管理端导航">
     <a class="nav-item" data-nav="overview" href="dashboard.html"><span class="nav-ic" data-icon="gauge"></span><span>后台概览</span></a>
     <a class="nav-item" data-nav="users" href="users.html"><span class="nav-ic" data-icon="users"></span><span>用户管理</span></a>
     <a class="nav-item" data-nav="tasks" href="tasks.html"><span class="nav-ic" data-icon="activity"></span><span>任务监管</span></a>
   </nav>
   <div class="nav-foot">
+    <!-- 明确告知监管边界：只读、不展示简历正文 -->
     <div class="nav-tip"><span data-icon="shield"></span><span>只读监管 · 不展示简历正文</span></div>
     <div class="user-card">
       <div class="avatar avatar--admin" id="navAvatar">周</div>
@@ -33,11 +41,13 @@
     </div>
   </div>
 </aside>
+<!-- ==================== 右侧主内容区 ==================== -->
 <main class="app-content">
   <div class="content-wrap">
     <div class="page-head">
       <div>
         <div class="breadcrumb"><span>管理控制台</span><span data-icon="chevron-right"></span><span>后台概览</span></div>
+        <!-- accent 类给标题中的关键词加深色，形成视觉重点 -->
         <h1 class="page-title">后台<span class="accent">概览</span></h1>
         <p class="page-sub">账号、任务与分析方式的运行情况</p>
       </div>
@@ -46,8 +56,10 @@
       </div>
     </div>
 
+    <!-- 四张统计卡容器：账号数、任务数、成功率、规则模式占比 -->
     <div class="grid grid-4" id="statGrid"></div>
 
+    <!-- 上半区：左侧近 7 天柱状图，右侧系统状态 -->
     <div class="grid grid-sidebar mt-24">
       <section class="card reveal" style="--d:1">
         <div class="card-head">
@@ -60,6 +72,7 @@
         <div class="card-body" id="chartBody"></div>
         <div class="card-foot">
           <div class="row wrap" style="justify-content:space-between">
+            <!-- 图例：深绿为全部任务，琥珀色为成功任务 -->
             <div class="legend">
               <span><i style="background:var(--pine-700)"></i>全部</span>
               <span><i style="background:var(--amber-500)"></i>成功</span>
@@ -83,6 +96,7 @@
       </section>
     </div>
 
+    <!-- ==================== AI 模型设置：厂商 / 地址 / 密钥 / 模型 ==================== -->
     <section class="card reveal mt-24" style="--d:3">
       <div class="card-head">
         <div>
@@ -96,6 +110,7 @@
           <div class="grid grid-2">
             <div class="field">
               <label class="field-label" for="vendorSelect">AI 厂商</label>
+              <!-- 初始禁用，厂商清单加载后启用 -->
               <select class="select" id="vendorSelect" disabled>
                 <option>读取厂商清单…</option>
               </select>
@@ -113,6 +128,7 @@
           <div class="field">
             <label class="field-label" for="apiKeyInput">API-KEY</label>
             <div class="row" style="gap:8px">
+              <!-- 留空即沿用已保存密钥，避免每次保存都要求重新输入 -->
               <input class="input" id="apiKeyInput" type="password" placeholder="留空表示沿用已保存的密钥" autocomplete="new-password" spellcheck="false" style="flex:1">
               <button class="btn btn-ghost btn-sm" type="button" id="clearKeyBtn">清除密钥</button>
             </div>
@@ -120,15 +136,18 @@
           </div>
           <div class="field">
             <label class="field-label">分析模型</label>
+            <!-- 模型选择走自定义下拉（App.picker），末项固定为「自定义模型…」 -->
             <div id="modelPicker"></div>
             <div class="field-hint" id="modelHint">清单由 AI 网关提供，标注多模态与积分倍率</div>
           </div>
+          <!-- 仅当选择「自定义模型」时显示 -->
           <div class="field hidden" id="customField">
             <label class="field-label" for="customModelInput">自定义模型 ID</label>
             <input class="input" id="customModelInput" type="text" placeholder="例如 cn:glm-5.3" autocomplete="off" spellcheck="false">
             <div class="field-hint">允许字母、数字与 : . _ / -，长度 2~80；请确认目标网关支持该模型</div>
           </div>
         </div>
+        <!-- 操作区：连通性测试、保存、刷新清单、恢复厂商默认 -->
         <div class="row mt-16" style="gap:8px;flex-wrap:wrap">
           <button class="btn btn-outline btn-sm" type="button" id="testBtn"><span data-icon="activity"></span>连通性测试</button>
           <button class="btn btn-primary btn-sm" type="button" id="saveModelBtn"><span data-icon="check"></span>保存配置</button>
@@ -139,6 +158,7 @@
       </div>
     </section>
 
+    <!-- ==================== 质量与反馈：反馈有用率、分析方式、缺失关键词 ==================== -->
     <section class="card reveal mt-24" style="--d:3">
       <div class="card-head">
         <div>
@@ -163,6 +183,7 @@
       </div>
     </section>
 
+    <!-- ==================== 最近任务：仅展示元信息 ==================== -->
     <section class="card reveal mt-24" style="--d:4">
       <div class="card-head">
         <div>
@@ -178,56 +199,60 @@
 <script src="../api.js"></script>
 <script src="../app.js"></script>
 <script>
+// 初始化外壳：校验管理员身份、渲染导航与用户信息
 App.init({ role:'admin', page:'overview' });
 
+// 页面逻辑 IIFE，隔离作用域
 (function () {
-  const $ = App.qs;
-  const statGrid = $('#statGrid');
-  const chartBody = $('#chartBody');
-  const chartTotal = $('#chartTotal');
-  const recentBody = $('#recentBody');
-  const qualityStats = $('#qualityStats');
-  const qualityBadge = $('#qualityBadge');
-  const topMissing = $('#topMissing');
-  const modeStats = $('#modeStats');
-  const systemBody = $('#systemBody');
-  const refreshBtn = $('#refreshBtn');
+  const $ = App.qs; // 简写选择器
+  const statGrid = $('#statGrid'); // 四张统计卡容器
+  const chartBody = $('#chartBody'); // 柱状图容器
+  const chartTotal = $('#chartTotal'); // 图表底部合计文案
+  const recentBody = $('#recentBody'); // 最近任务表格容器
+  const qualityStats = $('#qualityStats'); // 质量统计卡容器
+  const qualityBadge = $('#qualityBadge'); // 质量统计状态标签
+  const topMissing = $('#topMissing'); // 高频缺失关键词容器
+  const modeStats = $('#modeStats'); // 分析方式分布容器
+  const systemBody = $('#systemBody'); // 系统状态容器
+  const refreshBtn = $('#refreshBtn'); // 刷新按钮
+  // 模型下拉：onChange 里区分是否为「自定义」选项
   const modelPicker = App.picker($('#modelPicker'), {
     placeholder: '默认模型',
     items: [],
     value: '',
     onChange: (id) => {
-      if (id !== CUSTOM_OPT) aiCurrent = id;
-      toggleCustomField();
+      if (id !== CUSTOM_OPT) aiCurrent = id; // 选到具体模型时同步当前模型
+      toggleCustomField(); // 选中「自定义」时才显示自定义 ID 输入框
     }
   });
-  const modelHint = $('#modelHint');
-  const modelBadge = $('#modelBadge');
-  const customField = $('#customField');
-  const customModelInput = $('#customModelInput');
-  const saveModelBtn = $('#saveModelBtn');
-  const refreshModelsBtn = $('#refreshModelsBtn');
-  const resetModelBtn = $('#resetModelBtn');
-  const modelStatus = $('#modelStatus');
-  const vendorSelect = $('#vendorSelect');
-  const vendorHint = $('#vendorHint');
-  const endpointInput = $('#endpointInput');
-  const endpointHint = $('#endpointHint');
-  const resetEndpointBtn = $('#resetEndpointBtn');
-  const apiKeyInput = $('#apiKeyInput');
-  const apiKeyHint = $('#apiKeyHint');
-  const clearKeyBtn = $('#clearKeyBtn');
-  const testBtn = $('#testBtn');
+  const modelHint = $('#modelHint'); // 模型清单说明
+  const modelBadge = $('#modelBadge'); // AI 连接状态标签
+  const customField = $('#customField'); // 自定义模型输入框字段
+  const customModelInput = $('#customModelInput'); // 自定义模型 ID 输入
+  const saveModelBtn = $('#saveModelBtn'); // 保存配置按钮
+  const refreshModelsBtn = $('#refreshModelsBtn'); // 刷新模型清单按钮
+  const resetModelBtn = $('#resetModelBtn'); // 恢复厂商默认按钮
+  const modelStatus = $('#modelStatus'); // 操作结果文案
+  const vendorSelect = $('#vendorSelect'); // 厂商下拉
+  const vendorHint = $('#vendorHint'); // 厂商说明
+  const endpointInput = $('#endpointInput'); // 接口地址输入
+  const endpointHint = $('#endpointHint'); // 地址校验提示
+  const resetEndpointBtn = $('#resetEndpointBtn'); // 恢复默认地址
+  const apiKeyInput = $('#apiKeyInput'); // 密钥输入
+  const apiKeyHint = $('#apiKeyHint'); // 密钥状态提示
+  const clearKeyBtn = $('#clearKeyBtn'); // 清除密钥按钮
+  const testBtn = $('#testBtn'); // 连通性测试按钮
 
-  const CUSTOM_OPT = '__custom__';
-  let aiModels = [];
-  let aiCurrent = '';
-  let aiVendors = [];
-  let aiSettings = {};
-  let clearApiKey = false;
+  const CUSTOM_OPT = '__custom__'; // 「自定义模型」选项的哨兵 id
+  let aiModels = []; // 网关返回的可用模型清单
+  let aiCurrent = ''; // 当前选中的模型 id
+  let aiVendors = []; // 厂商清单
+  let aiSettings = {}; // 服务端当前的 AI 设置
+  let clearApiKey = false; // 本次保存是否要清除已存密钥
 
-  let loading = false;
+  let loading = false; // 防止重复刷新
 
+  // 空态块：图标 + 标题 + 说明
   function emptyBlock(icon, title, text) {
     return `<div class="empty">
       <div class="empty-icon" data-icon="${icon}"></div>
@@ -236,6 +261,7 @@ App.init({ role:'admin', page:'overview' });
     </div>`;
   }
 
+  // 错误块：附带「重新加载」按钮（data-retry 由 bindRetry 绑定）
   function errorBlock(message) {
     return `<div class="empty">
       <div class="empty-icon" data-icon="alert-triangle"></div>
@@ -245,11 +271,13 @@ App.init({ role:'admin', page:'overview' });
     </div>`;
   }
 
+  // 给错误块里的重试按钮绑定回调（块内可能没有该按钮，故先判空）
   function bindRetry(container, fn) {
     const btn = container.querySelector('[data-retry]');
     if (btn) btn.addEventListener('click', fn);
   }
 
+  // 统计卡骨架屏：4 张占位卡
   function skStats() {
     statGrid.innerHTML = Array.from({ length: 4 }, () => `<div class="stat-card">
       <div class="sk sk-line w40"></div>
@@ -258,6 +286,7 @@ App.init({ role:'admin', page:'overview' });
     </div>`).join('');
   }
 
+  // 柱状图骨架屏：用固定高度数组模拟柱形，保持布局尺寸稳定
   function skChart() {
     chartTotal.textContent = '统计中…';
     chartBody.innerHTML = `<div class="barchart">${[38, 52, 44, 66, 58, 73, 49].map((h) => `<div class="bar-col">
@@ -265,6 +294,7 @@ App.init({ role:'admin', page:'overview' });
     </div>`).join('')}</div>`;
   }
 
+  // 最近任务骨架屏：表头一致、5 行 7 列灰条
   function skRecent() {
     const cells = '<td><div class="sk sk-line" style="width:72%"></div></td>';
     recentBody.innerHTML = `<table class="tbl">
@@ -273,6 +303,7 @@ App.init({ role:'admin', page:'overview' });
     </table>`;
   }
 
+  // 质量统计区骨架屏
   function skQuality() {
     qualityBadge.textContent = '统计中…';
     qualityStats.innerHTML = Array.from({ length: 4 }, () => `<div class="stat-card">
@@ -284,6 +315,7 @@ App.init({ role:'admin', page:'overview' });
     modeStats.innerHTML = '<div class="sk sk-line w80"></div><div class="sk sk-line w60 mt-8"></div>';
   }
 
+  // 渲染系统状态：AI 启用/可用三分支对应三种标签配色
   function renderSystem(s) {
     const aiTag = !s.aiEnabled
       ? '<span class="tag tag-rule">未启用 · 规则模式</span>'
@@ -299,12 +331,15 @@ App.init({ role:'admin', page:'overview' });
     <p class="small faint mt-16">数据来自本机服务与数据库；管理员仅可见任务元信息，不展示简历正文与建议全文。</p>`;
   }
 
+  // 渲染质量与反馈：4 张指标卡 + 缺失关键词标签 + 分析方式分布
   function renderQuality(q) {
     const f = q.feedback || {};
+    // 从模式分布中分别取 AI 与规则两条；缺失时用零值兜底
     const ai = (q.modes || []).find((m) => m.mode === 'ai') || { count: 0, share: 0, avgScore: 0 };
     const rule = (q.modes || []).find((m) => m.mode === 'rule') || { count: 0, share: 0, avgScore: 0 };
     qualityBadge.textContent = `成功任务 ${f.successTotal || 0} 次`;
 
+    // 指标卡配置：--accent 控制数字颜色，--d 控制入场动画延迟
     const cards = [
       { label: '反馈有用率', icon: 'star', value: `${f.usefulRate || 0}<small>%</small>`, meta: `有用 ${f.useful || 0} / 已反馈 ${f.total || 0}`, accent: 'var(--success)', d: 0 },
       { label: '反馈覆盖率', icon: 'check-circle', value: `${f.coverage || 0}<small>%</small>`, meta: `未反馈 ${f.none || 0} / 成功 ${f.successTotal || 0}`, accent: 'var(--pine-500)', d: 1 },
@@ -318,6 +353,7 @@ App.init({ role:'admin', page:'overview' });
     </div>`).join('');
     App.renderIcons(qualityStats);
 
+    // 高频缺失关键词：每个关键词后附带出现次数
     const top = q.topMissing || [];
     topMissing.innerHTML = top.length
       ? top.map((x) => `<span class="chip">${App.esc(x.keyword)} <span class="faint">×${x.count}</span></span>`).join('')
@@ -331,6 +367,7 @@ App.init({ role:'admin', page:'overview' });
       <div class="small faint mt-8">进度条表示 AI 模式占比；规则模式包含未启用 AI 与运行期降级。</div>`;
   }
 
+  // 渲染四张总览统计卡
   function renderStats(d) {
     const cards = [
       { label: '学生账号', icon: 'users', value: d.users, meta: `启用 ${d.activeUsers} / 总数 ${d.users}`, accent: 'var(--pine-500)', d: 0 },
@@ -346,18 +383,21 @@ App.init({ role:'admin', page:'overview' });
     App.renderIcons(statGrid);
   }
 
+  // 渲染近 7 天双柱图：每列两根柱（全部 / 成功），按最大值等比缩放
   function renderChart(chart) {
-    const max = Math.max(1, ...chart.map((x) => x.count));
+    const max = Math.max(1, ...chart.map((x) => x.count)); // 取最大值做归一，至少为 1 防止除零
     const total = chart.reduce((s, x) => s + x.count, 0);
     chartTotal.textContent = `近 7 天共 ${total} 次`;
     if (!total) {
+      // 完全无数据时用空态替代空图
       chartBody.innerHTML = emptyBlock('activity', '近 7 天暂无分析', '学生发起分析后，这里会显示每日任务量');
       App.renderIcons(chartBody);
       return;
     }
     chartBody.innerHTML = `<div class="barchart">${chart.map((x) => {
-      const h = Math.max(6, Math.round(x.count / max * 100));
+      const h = Math.max(6, Math.round(x.count / max * 100)); // 最小 6% 保证 0 值也能看到柱底
       const hs = x.success ? Math.max(6, Math.round(x.success / max * 100)) : 0;
+      // title 里给出精确数字，弥补柱高只能看大概的不足
       return `<div class="bar-col" title="${x.day}：总数 ${x.count} · 成功 ${x.success}">
         <span class="bar-value">${x.count}</span>
         <div class="bar-pair">
@@ -369,6 +409,7 @@ App.init({ role:'admin', page:'overview' });
     }).join('')}</div>`;
   }
 
+  // 渲染最近任务表（最多 6 条）
   function renderRecent(rows) {
     const list = rows.slice(0, 6);
     if (!list.length) {
@@ -391,11 +432,13 @@ App.init({ role:'admin', page:'overview' });
     App.renderIcons(recentBody);
   }
 
+  // 加载概览数据：三个接口并行请求，任一失败只影响对应区块
   async function load(showToast) {
-    if (loading) return;
+    if (loading) return; // 防重复
     loading = true;
     refreshBtn.disabled = true;
     refreshBtn.innerHTML = '<span class="spinner"></span>刷新中';
+    // 先铺骨架屏，避免刷新时页面闪烁
     skStats();
     skChart();
     skRecent();
@@ -412,6 +455,7 @@ App.init({ role:'admin', page:'overview' });
     App.renderIcons(refreshBtn);
 
     if (statsRes.code !== 0) {
+      // 统计失败：统计卡与图表同时降级为错误块，并绑定重试
       App.toast(statsRes.message || '统计数据加载失败', 'error');
       statGrid.innerHTML = `<div style="grid-column:1/-1">${errorBlock(statsRes.message)}</div>`;
       chartBody.innerHTML = errorBlock(statsRes.message);
@@ -435,6 +479,7 @@ App.init({ role:'admin', page:'overview' });
     }
 
     if (qualityRes.code !== 0) {
+      // 质量接口同时承担系统状态数据，故两处一起降级
       App.toast(qualityRes.message || '质量统计加载失败', 'error');
       qualityBadge.textContent = '—';
       qualityStats.innerHTML = `<div style="grid-column:1/-1">${errorBlock(qualityRes.message)}</div>`;
@@ -450,6 +495,7 @@ App.init({ role:'admin', page:'overview' });
       renderSystem(qualityRes.data.system || {});
     }
 
+    // 三个接口都成功且是用户主动点击刷新时，才提示「数据已刷新」
     if (showToast && statsRes.code === 0 && tasksRes.code === 0 && qualityRes.code === 0) {
       App.toast('数据已刷新', 'success');
     }
@@ -457,15 +503,18 @@ App.init({ role:'admin', page:'overview' });
 
   /* ---------------- AI 模型设置 ---------------- */
 
+  // 切换「自定义模型」输入框的显隐；切到自定义且未填值时，用当前模型 id 预填
   function toggleCustomField() {
     const custom = modelPicker.value === CUSTOM_OPT;
     customField.classList.toggle('hidden', !custom);
     if (custom && !customModelInput.value.trim()) customModelInput.value = aiCurrent || '';
   }
 
+  // 重建模型下拉：清单项 + 末尾固定的「自定义模型…」
   function fillModelSelect() {
     const inList = !!aiCurrent && aiModels.some((m) => m.id === aiCurrent);
     const items = aiModels.map((m) => {
+      // 提示行拼「多模态/文本 + 积分倍率」，无则省略
       const marks = [m.supportsImages ? '多模态' : '文本', m.credits].filter(Boolean).join(' · ');
       return {
         id: m.id,
@@ -477,14 +526,17 @@ App.init({ role:'admin', page:'overview' });
       id: CUSTOM_OPT,
       label: aiCurrent && !inList ? `自定义（当前：${aiCurrent}）` : '自定义模型…'
     });
+    // 当前模型不在清单里（或为空）时，下拉自动落到「自定义」项
     modelPicker.update({ items, value: (!aiCurrent || !inList) ? CUSTOM_OPT : aiCurrent });
     toggleCustomField();
   }
 
+  // 按 id 查厂商配置
   function vendorById(id) {
     return aiVendors.find((v) => v.id === id) || null;
   }
 
+  // 填充厂商下拉，并选中服务端已保存的厂商
   function fillVendorSelect() {
     if (!aiVendors.length) return;
     vendorSelect.innerHTML = aiVendors.map((v) =>
@@ -494,6 +546,7 @@ App.init({ role:'admin', page:'overview' });
   }
 
   /** 实时校验接口地址；合法返回空串，否则返回原因 */
+  // 校验顺序：非空 → 无空格 → 长度 → 可解析 → 协议 → 主机名
   function endpointError(value) {
     const s = (value || '').trim();
     if (!s) return '请填写接口地址';
@@ -511,6 +564,7 @@ App.init({ role:'admin', page:'overview' });
   }
 
   /** 实时校验 API-KEY（按厂商正则）；未填写视为沿用已存密钥，返回空串 */
+  // 厂商可带 keyPattern 做格式约束；正则非法时忽略校验，交由服务端兜底
   function apiKeyError(vendor, value) {
     const s = (value || '').trim();
     if (!s) return '';
@@ -524,6 +578,7 @@ App.init({ role:'admin', page:'overview' });
     return '';
   }
 
+  // 渲染厂商相关提示：厂商说明、地址校验结果、密钥状态
   function renderVendorMeta() {
     const v = vendorById(vendorSelect.value);
     if (!v) {
@@ -531,17 +586,20 @@ App.init({ role:'admin', page:'overview' });
       endpointHint.textContent = '';
       return;
     }
+    // 厂商说明由备注、默认模型、是否需自填地址拼成
     const bits = [];
     if (v.note) bits.push(v.note);
     if (v.defaultModel) bits.push('默认模型 ' + v.defaultModel);
     if (v.requiresCustomEndpoint) bits.push('需填写部署级接口地址');
     vendorHint.textContent = bits.join(' · ') || ('已选择 ' + v.name);
 
+    // 地址校验：错误优先展示，否则展示默认地址说明
     const epErr = endpointError(endpointInput.value);
     endpointHint.textContent = epErr ? '✗ ' + epErr
       : (v.defaultEndpoint ? '默认地址：' + v.defaultEndpoint : '该厂商需自行填写接口地址（通常以 /v1 结尾）');
     endpointHint.style.color = epErr ? 'var(--danger)' : '';
 
+    // 密钥状态：格式错误 / 厂商格式提示 / 待清除 / 已保存掩码 / 未配置
     const keyErr = apiKeyError(v, apiKeyInput.value);
     const kb = [];
     if (keyErr) kb.push('✗ ' + keyErr);
@@ -550,6 +608,7 @@ App.init({ role:'admin', page:'overview' });
     else if (aiSettings.apiKeyConfigured && aiSettings.apiKeyMasked) {
       kb.push('当前已保存 ' + aiSettings.apiKeyMasked + '（' + (aiSettings.apiKeySource === 'db' ? '页面配置' : '启动参数') + '）');
     } else kb.push('当前未配置密钥');
+    // 厂商提供申请地址时附带外链
     const link = v.keyUrl ? ` · <a href="${App.esc(v.keyUrl)}" target="_blank" rel="noopener">获取 API-KEY</a>` : '';
     apiKeyHint.innerHTML = App.esc(kb.join(' · ')) + link;
     apiKeyHint.style.color = keyErr ? 'var(--danger)' : '';
@@ -561,18 +620,21 @@ App.init({ role:'admin', page:'overview' });
     aiCurrent = aiSettings.model || '';
     fillVendorSelect();
     endpointInput.value = aiSettings.endpoint || '';
-    apiKeyInput.value = '';
+    apiKeyInput.value = ''; // 密钥永不回显，输入框保持为空
     clearApiKey = false;
+    // 已保存密钥时，占位文案提示掩码与「留空沿用」
     apiKeyInput.placeholder = (aiSettings.apiKeyConfigured && aiSettings.apiKeyMasked)
       ? `已保存 ${aiSettings.apiKeyMasked}，留空表示沿用`
       : '粘贴该厂商的 API-KEY';
     renderVendorMeta();
   }
 
+  // 当前选中的厂商对象
   function currentVendor() {
     return vendorById(vendorSelect.value);
   }
 
+  // 加载 AI 设置、厂商清单与模型清单；force 为 true 表示强制向网关刷新
   async function loadModels(force) {
     modelBadge.textContent = force ? '刷新中…' : '读取中…';
     modelBadge.className = 'tag tag-neutral';
@@ -590,10 +652,12 @@ App.init({ role:'admin', page:'overview' });
     }
     const s = setRes.data;
     applySettings(s);
+    // 徽标三态：可用 / 已启用但缺密钥 / 未启用
     modelBadge.textContent = s.aiUsable ? '已连接网关' : (s.aiEnabled ? '未配置密钥' : '未启用');
     modelBadge.className = 'tag ' + (s.aiUsable ? 'tag-success' : 'tag-warn');
 
     if (listRes.code !== 0) {
+      // 清单失败时退化为「只允许自定义模型」，不阻塞其他配置
       aiModels = [];
       modelPicker.update({ items: [{ id: CUSTOM_OPT, label: '自定义模型…' }], value: CUSTOM_OPT });
       modelHint.textContent = (listRes.message || '模型清单读取失败') + '；可直接填写自定义模型 ID';
@@ -601,6 +665,7 @@ App.init({ role:'admin', page:'overview' });
       return;
     }
     aiModels = listRes.data.models || [];
+    // stale 表示网关暂不可用、当前展示的是缓存清单
     const staleNote = listRes.data.stale
       ? `（网关暂不可用，展示缓存清单：${listRes.data.note || ''}）`
       : '';
@@ -608,6 +673,7 @@ App.init({ role:'admin', page:'overview' });
     fillModelSelect();
   }
 
+  // 统一按钮忙碌态：进入时备份原内容，退出时还原并重渲图标
   function setBtnBusy(btn, busy, busyText) {
     if (busy) {
       btn.dataset.label = btn.innerHTML;
@@ -620,6 +686,7 @@ App.init({ role:'admin', page:'overview' });
     }
   }
 
+  // 组装保存载荷：模型取自下拉或自定义输入；密钥仅在填写时才带上
   function buildPayload(extra) {
     const picked = modelPicker.value;
     const model = picked === CUSTOM_OPT ? customModelInput.value.trim() : picked;
@@ -630,10 +697,11 @@ App.init({ role:'admin', page:'overview' });
     };
     const key = apiKeyInput.value.trim();
     if (key) payload.apiKey = key;
-    if (clearApiKey) payload.clearApiKey = true;
+    if (clearApiKey) payload.clearApiKey = true; // 明确要求清除已存密钥
     return Object.assign(payload, extra || {});
   }
 
+  // 连通性测试：只验证地址与密钥是否可用，不保存
   async function testSettings() {
     const vendor = currentVendor();
     if (!vendor) { App.toast('请先选择 AI 厂商', 'error'); return; }
@@ -656,11 +724,13 @@ App.init({ role:'admin', page:'overview' });
       return;
     }
     const t = res.data || {};
+    // 成功时把结果与延迟写到状态行，便于判断网关响应速度
     modelStatus.textContent = (t.ok ? '✓ ' : '✗ ') + (t.message || '')
       + (t.latencyMs != null ? `（${t.latencyMs} ms）` : '');
     App.toast(t.ok ? '连通性测试通过' : '连通性测试未通过', t.ok ? 'success' : 'error');
   }
 
+  // 保存设置：服务端会先做连通性测试，失败时可确认后强制保存
   async function saveSettings(extra) {
     const vendor = currentVendor();
     if (!vendor) { App.toast('请先选择 AI 厂商', 'error'); return; }
@@ -675,6 +745,7 @@ App.init({ role:'admin', page:'overview' });
     modelStatus.textContent = '保存前自动执行连通性测试…';
     let res = await Api.Admin.saveAiSettings(payload);
     setBtnBusy(saveModelBtn, false);
+    // 因连通性测试失败而拒绝保存时，允许用户确认后强制保存
     if (res.code !== 0 && String(res.message || '').indexOf('连通性测试') >= 0) {
       modelStatus.textContent = res.message;
       const go = await App.confirm({
@@ -694,17 +765,20 @@ App.init({ role:'admin', page:'overview' });
       return;
     }
     const test = res.data && res.data.test;
-    applySettings(res.data);
+    applySettings(res.data); // 用服务端返回的最新设置回填，保证界面与后端一致
     fillModelSelect();
+    // 状态行区分「有连通性结果」与「仅生效」
     modelStatus.textContent = (test && test.ok)
       ? `已生效：${aiCurrent}（连通性 ${test.latencyMs} ms）`
       : `已生效：${aiCurrent}`;
+    // 同步更新右侧「系统状态」里的模型名（该节点可能因错误态不存在，故先判空）
     const sysModel = $('#sysModel');
     if (sysModel) sysModel.textContent = aiCurrent;
     App.toast('AI 配置已保存并即时生效', 'success');
     loadModels(false);
   }
 
+  // 切换厂商：套用该厂商默认地址与默认模型
   vendorSelect.addEventListener('change', () => {
     const v = currentVendor();
     if (!v) return;
@@ -714,15 +788,18 @@ App.init({ role:'admin', page:'overview' });
     renderVendorMeta();
   });
   endpointInput.addEventListener('input', () => renderVendorMeta());
+  // 用户重新输入密钥时，取消「清除密钥」意图
   apiKeyInput.addEventListener('input', () => {
     if (apiKeyInput.value.trim()) clearApiKey = false;
     renderVendorMeta();
   });
+  // 恢复厂商默认地址
   resetEndpointBtn.addEventListener('click', () => {
     const v = currentVendor();
     endpointInput.value = v && v.defaultEndpoint ? v.defaultEndpoint : '';
     renderVendorMeta();
   });
+  // 清除密钥：清空输入并标记保存时执行删除
   clearKeyBtn.addEventListener('click', () => {
     apiKeyInput.value = '';
     clearApiKey = true;
@@ -731,8 +808,10 @@ App.init({ role:'admin', page:'overview' });
   });
   testBtn.addEventListener('click', testSettings);
   saveModelBtn.addEventListener('click', () => saveSettings());
+  // 自定义模型输入即时同步到当前模型 id
   customModelInput.addEventListener('input', () => { aiCurrent = customModelInput.value.trim(); });
   refreshModelsBtn.addEventListener('click', () => loadModels(true));
+  // 恢复厂商默认：地址、模型、自定义输入与下拉一起重置
   resetModelBtn.addEventListener('click', () => {
     const v = currentVendor();
     if (!v) return;
@@ -747,7 +826,7 @@ App.init({ role:'admin', page:'overview' });
 
   refreshBtn.addEventListener('click', () => load(true));
   loadModels(false);
-  load(false);
+  load(false); // 首屏加载
 })();
 </script>
 </body>

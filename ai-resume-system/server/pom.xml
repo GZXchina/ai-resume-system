@@ -1,34 +1,44 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- Maven 项目描述文件：声明父工程、依赖与打包插件 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <!-- POM 模型版本，Maven 4.0.0 是当前唯一取值 -->
   <modelVersion>4.0.0</modelVersion>
 
+  <!-- 继承 Spring Boot 官方父工程：统一管理依赖版本与插件配置 -->
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
     <version>3.5.7</version>
+    <!-- relativePath 置空：强制从仓库解析父工程，避免误用上级目录的 pom -->
     <relativePath/>
   </parent>
 
+  <!-- 本项目坐标 -->
   <groupId>cn.course</groupId>
   <artifactId>ai-resume-server</artifactId>
   <version>1.0.0</version>
   <name>ai-resume-server</name>
   <description>AI 简历优化系统后端（软件实训课设）</description>
 
+  <!-- 构建属性 -->
   <properties>
     <!-- 关键决策：编译产物对齐 JDK 17 字节码，避免 Spring Framework 6.2 内嵌 ASM
          不识别 JDK 25（class file 69）导致的组件扫描失败；运行时仍用本机 JDK 25。 -->
     <java.version>17</java.version>
+    <!-- 源码编码：不指定时中文注释在部分平台会按 GBK 读入而报错 -->
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
 
+  <!-- 依赖清单 -->
   <dependencies>
+    <!-- Web 能力：内嵌 Tomcat、Spring MVC、Jackson（同时承载静态资源） -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-web</artifactId>
     </dependency>
+    <!-- JDBC 能力：提供 JdbcTemplate 与数据源自动配置（本项目不用 JPA） -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jdbc</artifactId>
@@ -51,6 +61,7 @@
       <artifactId>poi-scratchpad</artifactId>
       <version>5.2.5</version>
     </dependency>
+    <!-- 测试能力：JUnit 5 + Mockito + Spring Test，仅在 test 作用域生效 -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
@@ -58,8 +69,11 @@
     </dependency>
   </dependencies>
 
+  <!-- 构建配置 -->
   <build>
+    <!-- 插件清单 -->
     <plugins>
+      <!-- Spring Boot 打包插件：生成可执行 fat jar 并支持 spring-boot:run -->
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>

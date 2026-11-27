@@ -5,12 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>用户管理 · 简历工坊</title>
 <link rel="stylesheet" href="../styles.css">
+<!-- 本页专用样式：头像与姓名两行并排的用户单元格 -->
 <style>
+  /* 用户单元格：头像 + 文字横向排列，文字区可收缩 */
   .cell-user { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  /* 头像不参与压缩，保证圆形不变形 */
   .cell-user .avatar { flex: 0 0 auto; }
 </style>
 </head>
+<!-- data-page 供 app.js 高亮「用户管理」导航项 -->
 <body data-page="users">
+<!-- ==================== 左侧固定导航（管理端） ==================== -->
 <aside class="app-nav app-nav--admin">
   <div class="brand">
     <div class="brand-mark">简</div>
@@ -31,6 +36,7 @@
     </div>
   </div>
 </aside>
+<!-- ==================== 右侧主内容区 ==================== -->
 <main class="app-content">
   <div class="content-wrap">
     <div class="page-head">
@@ -41,12 +47,14 @@
       </div>
     </div>
 
+    <!-- 权限边界说明条：右侧附带跳转任务监管的入口 -->
     <div class="banner banner--info reveal" style="margin-bottom:18px">
       <span data-icon="shield"></span>
       <div class="spacer">管理员不能查看或编辑学生简历内容，仅可维护账号状态。</div>
       <a class="link-btn" href="tasks.html">查看任务监管 <span data-icon="arrow-right"></span></a>
     </div>
 
+    <!-- 工具栏：账号/昵称搜索 + 账号统计 -->
     <div class="toolbar">
       <div class="search-box">
         <span data-icon="search"></span>
@@ -71,6 +79,7 @@
           <tbody id="usersTbody"></tbody>
         </table>
       </div>
+      <!-- 分页：左侧页码信息，右侧上一页/下一页（前端分页，不重新请求） -->
       <div class="card-foot row-between wrap">
         <span class="small faint" id="pagerInfo">第 1 / 1 页 · 共 0 条</span>
         <div class="row">
@@ -84,22 +93,26 @@
 <script src="../api.js"></script>
 <script src="../app.js"></script>
 <script>
+// 初始化外壳：校验管理员身份、渲染导航与用户信息
 App.init({ role:'admin', page:'users' });
 
+// 页面逻辑 IIFE，隔离作用域
 (function () {
-  const $ = App.qs;
-  const tbody = $('#usersTbody');
-  const meta = $('#usersMeta');
-  const search = $('#userSearch');
-  const prevBtn = $('#prevBtn');
-  const nextBtn = $('#nextBtn');
-  const pagerInfo = $('#pagerInfo');
+  const $ = App.qs; // 简写选择器
+  const tbody = $('#usersTbody'); // 表格主体
+  const meta = $('#usersMeta'); // 账号统计文案
+  const search = $('#userSearch'); // 搜索框
+  const prevBtn = $('#prevBtn'); // 上一页
+  const nextBtn = $('#nextBtn'); // 下一页
+  const pagerInfo = $('#pagerInfo'); // 页码信息
 
-  const PAGE_SIZE = 8;
+  const PAGE_SIZE = 8; // 每页条数
+  // 页面状态：搜索词、当前页、全量数据、加载中标记
   const state = { q: '', page: 1, rows: [], loading: false };
-  let seq = 0;
-  let timer = null;
+  let seq = 0; // 请求序号，丢弃过期响应
+  let timer = null; // 搜索防抖定时器
 
+  // 空态块：图标 + 标题 + 说明
   function emptyBlock(icon, title, text) {
     return `<div class="empty">
       <div class="empty-icon" data-icon="${icon}"></div>
@@ -108,6 +121,7 @@ App.init({ role:'admin', page:'users' });
     </div>`;
   }
 
+  // 错误块：附带「重新加载」按钮（data-retry 由 bindRetry 绑定）
   function errorBlock(message) {
     return `<div class="empty">
       <div class="empty-icon" data-icon="alert-triangle"></div>
@@ -117,11 +131,13 @@ App.init({ role:'admin', page:'users' });
     </div>`;
   }
 
+  // 给错误块里的重试按钮绑定回调
   function bindRetry(container, fn) {
     const btn = container.querySelector('[data-retry]');
     if (btn) btn.addEventListener('click', fn);
   }
 
+  // 表格骨架屏：5 行，首列模拟「圆形头像 + 两行文字」
   function skTable() {
     const rows = Array.from({ length: 5 }, () => `<tr>
       <td><div class="row"><div class="sk" style="width:28px;height:28px;border-radius:50%;flex:0 0 auto"></div>
@@ -136,17 +152,20 @@ App.init({ role:'admin', page:'users' });
     tbody.innerHTML = rows.join('');
   }
 
+  // 状态标签：正常为绿色对勾，其余一律按「已禁用」显示
   function statusTag(status) {
     return status === 'active'
       ? '<span class="tag tag-success"><span data-icon="check"></span>正常</span>'
       : '<span class="tag tag-danger"><span data-icon="x"></span>已禁用</span>';
   }
 
+  // 更新顶部统计：账号总数与其中启用数量
   function renderMeta() {
     const active = state.rows.filter((u) => u.status === 'active').length;
     meta.innerHTML = `共 <strong>${state.rows.length}</strong> 个学生账号 · 启用 <strong>${active}</strong>`;
   }
 
+  // 更新分页控件：页码越界时回退，按边界禁用按钮
   function renderPager() {
     const pages = Math.max(1, Math.ceil(state.rows.length / PAGE_SIZE));
     if (state.page > pages) state.page = pages;
@@ -155,6 +174,7 @@ App.init({ role:'admin', page:'users' });
     nextBtn.disabled = state.loading || state.page >= pages;
   }
 
+  // 渲染当前页的表格行
   function renderTable() {
     if (!state.rows.length) {
       tbody.innerHTML = `<tr><td colspan="6">${emptyBlock('users', '没有匹配的学生账号', '换个账号或昵称关键词试试')}</td></tr>`;
@@ -164,6 +184,7 @@ App.init({ role:'admin', page:'users' });
     const start = (state.page - 1) * PAGE_SIZE;
     const list = state.rows.slice(start, start + PAGE_SIZE);
     tbody.innerHTML = list.map((u) => {
+      // 操作按钮随状态切换：正常显示「禁用」，已禁用显示「启用」
       const action = u.status === 'active'
         ? `<button class="btn btn-sm btn-outline" type="button" data-act="toggle" data-id="${App.esc(u.id)}"><span data-icon="x"></span>禁用</button>`
         : `<button class="btn btn-sm btn-primary" type="button" data-act="toggle" data-id="${App.esc(u.id)}"><span data-icon="check"></span>启用</button>`;
@@ -185,8 +206,9 @@ App.init({ role:'admin', page:'users' });
     App.renderIcons(tbody);
   }
 
+  // 加载用户列表（按搜索词过滤）
   async function load() {
-    const my = ++seq;
+    const my = ++seq; // 本次请求序号
     state.loading = true;
     skTable();
     meta.textContent = '正在加载…';
@@ -195,7 +217,7 @@ App.init({ role:'admin', page:'users' });
     nextBtn.disabled = true;
 
     const res = await Api.Admin.users({ q: state.q });
-    if (my !== seq) return;
+    if (my !== seq) return; // 已有更新的请求，丢弃本次结果
 
     state.loading = false;
 
@@ -216,6 +238,7 @@ App.init({ role:'admin', page:'users' });
     renderTable();
   }
 
+  // 表格操作委托：启用 / 禁用账号
   tbody.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-act="toggle"]');
     if (!btn) return;
@@ -223,7 +246,8 @@ App.init({ role:'admin', page:'users' });
     const user = state.rows.find((u) => u.id === id);
     if (!user) return;
 
-    const disabling = user.status === 'active';
+    const disabling = user.status === 'active'; // 当前正常即本次为「禁用」
+    // 二次确认：文案与危险样式随操作方向切换
     const ok = await App.confirm({
       title: disabling ? '禁用账号' : '启用账号',
       text: disabling
@@ -234,7 +258,7 @@ App.init({ role:'admin', page:'users' });
     });
     if (!ok) return;
 
-    const old = btn.innerHTML;
+    const old = btn.innerHTML; // 备份按钮内容，失败时还原
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner"></span>';
 
@@ -248,9 +272,10 @@ App.init({ role:'admin', page:'users' });
     }
 
     App.toast(disabling ? '账号已禁用' : '账号已启用', 'success');
-    await load();
+    await load(); // 成功后重新拉取，保证状态与统计数据同步
   });
 
+  // 搜索防抖：停止输入 250ms 后请求，并回到第一页
   search.addEventListener('input', () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -260,6 +285,7 @@ App.init({ role:'admin', page:'users' });
     }, 250);
   });
 
+  // 上一页：纯前端翻页
   prevBtn.addEventListener('click', () => {
     if (state.loading || state.page <= 1) return;
     state.page -= 1;
@@ -267,6 +293,7 @@ App.init({ role:'admin', page:'users' });
     renderTable();
   });
 
+  // 下一页：同样只改页码后重渲染
   nextBtn.addEventListener('click', () => {
     const pages = Math.max(1, Math.ceil(state.rows.length / PAGE_SIZE));
     if (state.loading || state.page >= pages) return;
@@ -275,7 +302,7 @@ App.init({ role:'admin', page:'users' });
     renderTable();
   });
 
-  load();
+  load(); // 首屏加载
 })();
 </script>
 </body>

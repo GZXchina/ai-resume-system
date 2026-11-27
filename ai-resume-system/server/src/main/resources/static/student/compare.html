@@ -5,17 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>简历对比 · 简历工坊</title>
 <link rel="stylesheet" href="../styles.css">
+<!-- 本页专用样式：简历勾选卡片列表、选中态描边、结果表最优行底色 -->
 <style>
+  /* 勾选卡片网格：按最小 280px 自适应列数 */
   .pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+  /* 单张可选简历卡：整块可点击，边框与阴影带过渡，提升悬停反馈 */
   .pick-item { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+  /* 悬停时加深边框，提示可交互 */
   .pick-item:hover { border-color: var(--border-strong); }
+  /* 已勾选：主色描边 + 外发光，与未选态形成明显区分 */
   .pick-item.is-picked { border-color: var(--pine-500); box-shadow: 0 0 0 3px rgba(46, 107, 87, .08); }
+  /* 复选框顶对齐并染色 */
   .pick-item input { margin-top: 3px; accent-color: var(--pine-500); }
+  /* 卡片文字区可收缩，长名称走 truncate 截断 */
   .pick-main { min-width: 0; }
+  /* 结果表中「匹配度最高」那一行的浅绿底色 */
   .compare-row-best { background: #F6FBF8; }
 </style>
 </head>
+<!-- data-page 供 app.js 高亮「简历对比」导航项 -->
 <body data-page="compare">
+<!-- ==================== 左侧固定导航（学生端） ==================== -->
 <aside class="app-nav">
   <div class="brand">
     <div class="brand-mark">简</div>
@@ -41,6 +51,7 @@
     </div>
   </div>
 </aside>
+<!-- ==================== 右侧主内容区 ==================== -->
 <main class="app-content">
   <div class="content-wrap">
     <div class="breadcrumb reveal">
@@ -56,6 +67,7 @@
       </div>
     </div>
 
+    <!-- 第一步：选定要对比的目标岗位 -->
     <div class="card reveal" style="--d:2">
       <div class="card-head">
         <div>
@@ -66,6 +78,7 @@
       <div class="card-body">
         <div class="field" style="max-width:420px">
           <label class="field-label" for="jobSelect">岗位</label>
+          <!-- 初始禁用，待岗位列表加载完成后再启用 -->
           <select class="select" id="jobSelect" disabled>
             <option value="">加载中…</option>
           </select>
@@ -73,6 +86,7 @@
       </div>
     </div>
 
+    <!-- 第二步：勾选 2~3 份简历 -->
     <div class="card reveal mt-16" style="--d:3">
       <div class="card-head">
         <div>
@@ -82,6 +96,7 @@
         <span class="tag tag-neutral" id="pickCount">已选 0/3</span>
       </div>
       <div class="card-body">
+        <!-- 简历勾选卡片容器：首屏为加载态，数据到达后替换 -->
         <div class="pick-list" id="resumePicker">
           <div class="row"><span class="spinner"></span><span class="small faint">正在加载简历…</span></div>
         </div>
@@ -92,35 +107,43 @@
       </div>
     </div>
 
+    <!-- 对比结果容器：点击「开始对比」后写入 -->
     <div id="compareResult" class="mt-24"></div>
   </div>
 </main>
 <script src="../api.js"></script>
 <script src="../app.js"></script>
 <script>
+  // 初始化外壳：校验登录态、渲染导航与图标
   App.init({ role: 'student', page: 'compare' });
+  // 页面逻辑 IIFE，隔离作用域
   (function () {
-    const me = App.Auth.current();
-    if (!me || me.role !== 'student') return;
+    const me = App.Auth.current(); // 当前登录用户
+    if (!me || me.role !== 'student') return; // 非学生不执行
 
-    const $ = App.qs;
-    const jobSelect = $('#jobSelect');
-    const resumePicker = $('#resumePicker');
-    const pickCount = $('#pickCount');
-    const compareBtn = $('#compareBtn');
-    const resultEl = $('#compareResult');
+    const $ = App.qs; // 简写选择器
+    const jobSelect = $('#jobSelect'); // 岗位下拉
+    const resumePicker = $('#resumePicker'); // 简历勾选容器
+    const pickCount = $('#pickCount'); // 已选数量标签
+    const compareBtn = $('#compareBtn'); // 「开始对比」按钮
+    const resultEl = $('#compareResult'); // 结果容器
 
+    // 页面状态：所选岗位、已勾选简历集合（用 Set 保证不重复）、对比中标记、两份列表数据
     const state = { jobId: '', selected: new Set(), comparing: false, resumes: [], jobs: [] };
 
+    // 求职意向的兜底文案，避免卡片上出现空白
     const shortTarget = (r) => (r.target || '未填写求职意向');
 
+    // 同步控件状态：更新计数标签与按钮可用性（需选岗位且至少选 2 份）
     function updateControls() {
       pickCount.textContent = `已选 ${state.selected.size}/3`;
       compareBtn.disabled = state.comparing || !state.jobId || state.selected.size < 2;
     }
 
+    // 渲染简历勾选列表
     function renderPicker() {
       if (!state.resumes.length) {
+        // 无简历：引导去新建，并跨满整行避免网格挤压
         resumePicker.innerHTML = `
           <div class="empty" style="grid-column:1/-1">
             <div class="empty-icon" data-icon="file-text"></div>
@@ -132,6 +155,7 @@
         updateControls();
         return;
       }
+      // 正常：每份简历一张卡片，选中项加 is-picked 并勾选复选框
       resumePicker.innerHTML = state.resumes.map((r) => `
         <label class="pick-item ${state.selected.has(String(r.id)) ? 'is-picked' : ''}" data-id="${r.id}">
           <input type="checkbox" class="pick-box" value="${r.id}" ${state.selected.has(String(r.id)) ? 'checked' : ''}>
@@ -144,8 +168,10 @@
       updateControls();
     }
 
+    // 渲染岗位下拉选项
     function renderJobs() {
       if (!state.jobs.length) {
+        // 无岗位：下拉禁用并给出提示
         jobSelect.innerHTML = '<option value="">暂无岗位</option>';
         jobSelect.disabled = true;
         return;
@@ -154,15 +180,18 @@
         .map((j) => `<option value="${j.id}">${App.esc(j.title)}${j.company ? ' · ' + App.esc(j.company) : ''}</option>`)
         .join('');
       jobSelect.disabled = false;
-      jobSelect.value = state.jobId;
+      jobSelect.value = state.jobId; // 回填当前选中岗位
       updateControls();
     }
 
+    // 条件变化后清空旧结果，避免用户把过期结论当成当前结论
     function clearResult() {
       resultEl.innerHTML = '';
     }
 
+    // 生成「匹配度」单元格：分值 + 进度条 + 关键词覆盖数
     function scoreCell(item, max) {
+      // 进度条宽度做 0–100 夹取，防止异常分值溢出
       const pct = Math.max(0, Math.min(100, Number(item.matchScore) || 0));
       return `<div class="row" style="gap:8px">
           <span class="num strong" style="font-size:18px">${item.matchScore}</span>
@@ -171,13 +200,14 @@
         <div class="cell-sub">覆盖 ${item.matched.length}/${item.keywordCount} 个关键词</div>`;
     }
 
+    // 渲染对比结果卡片与表格
     function renderResult(data) {
       const items = data.items || [];
       const job = data.job || {};
-      const best = items.find((x) => x.bestMatch);
-      const mostComplete = items.find((x) => x.bestCompleteness);
+      const best = items.find((x) => x.bestMatch); // 匹配度最高的简历
+      const mostComplete = items.find((x) => x.bestCompleteness); // 完整度最高的简历
       const rows = items.map((item) => {
-        const missing = item.missing || [];
+        const missing = item.missing || []; // 缺失关键词
         return `<tr class="${item.bestMatch ? 'compare-row-best' : ''}">
           <td>
             <div class="cell-main">${App.esc(item.name)} ${item.bestMatch ? '<span class="tag tag-success">最匹配</span>' : ''}${item.bestCompleteness && !item.bestMatch ? '<span class="tag tag-info">最完整</span>' : ''}</div>
@@ -189,6 +219,7 @@
             <div class="cell-sub">${item.skillCount} 项技能 / ${item.projectCount} 段项目</div>
           </td>
           <td>${missing.length
+            // 只展示前 4 个缺失关键词，其余折叠为 +N
             ? `<div class="chips">${missing.slice(0, 4).map((k) => `<span class="chip chip--missing">${App.esc(k)}</span>`).join('')}${missing.length > 4 ? `<span class="chip">+${missing.length - 4}</span>` : ''}</div>`
             : '<span class="tag tag-success">关键词全覆盖</span>'}</td>
         </tr>`;
@@ -204,6 +235,7 @@
             <span class="tag tag-info">${items.length} 份简历</span>
           </div>
           <div class="card-body">
+            <!-- 顶部结论条：分别点出匹配度最高与完整度最高的简历，并说明两者视角不同 -->
             <div class="banner banner--info">
               <span data-icon="target"></span>
               <div>匹配度最高：<strong>${App.esc(best ? best.name : '—')}</strong>（${best ? best.matchScore : '—'} 分）；
@@ -222,17 +254,19 @@
       App.renderIcons(resultEl);
     }
 
+    // 执行对比：条件不满足直接返回，避免无效请求
     async function runCompare() {
       if (state.comparing || !state.jobId || state.selected.size < 2) return;
       state.comparing = true;
       compareBtn.disabled = true;
       compareBtn.innerHTML = '<span class="spinner spinner--light"></span>对比中';
+      // 先占位提示，缓解等待期间的空白
       resultEl.innerHTML = `
         <div class="card"><div class="card-body row"><span class="spinner"></span><span class="small faint">正在计算匹配度与差异…</span></div></div>`;
 
       const res = await Api.Job.compare({ jobId: state.jobId, resumeIds: Array.from(state.selected) });
       state.comparing = false;
-      compareBtn.innerHTML = '<span data-icon="git-compare"></span>开始对比';
+      compareBtn.innerHTML = '<span data-icon="git-compare"></span>开始对比'; // 还原按钮文案
       App.renderIcons(compareBtn);
       updateControls();
 
@@ -252,13 +286,14 @@
       renderResult(res.data);
     }
 
+    // 勾选变化：上限 3 份，超出时立即回退勾选并提示
     resumePicker.addEventListener('change', (e) => {
       const box = e.target.closest('.pick-box');
       if (!box) return;
       const id = box.value;
       if (box.checked) {
         if (state.selected.size >= 3) {
-          box.checked = false;
+          box.checked = false; // 撤回本次勾选
           App.toast('最多同时对比 3 份简历', 'error');
           return;
         }
@@ -266,12 +301,14 @@
       } else {
         state.selected.delete(id);
       }
+      // 同步卡片的选中描边样式
       const card = box.closest('.pick-item');
       if (card) card.classList.toggle('is-picked', box.checked);
       updateControls();
-      clearResult();
+      clearResult(); // 选择变了，旧结果作废
     });
 
+    // 切换岗位：更新状态、刷新按钮、清空旧结果
     jobSelect.addEventListener('change', () => {
       state.jobId = jobSelect.value;
       updateControls();
@@ -280,6 +317,7 @@
 
     compareBtn.addEventListener('click', runCompare);
 
+    // 首屏启动：并行拉取岗位与简历列表
     (async function boot() {
       const [jr, rr] = await Promise.all([Api.Job.list(), Api.Resume.list()]);
       if (jr.code !== 0) {
@@ -287,7 +325,7 @@
         App.toast(jr.message, 'error');
       } else {
         state.jobs = jr.data || [];
-        const jobParam = App.param('job');
+        const jobParam = App.param('job'); // 支持从其他页面带 job 参数直达
         state.jobId = jobParam && state.jobs.some((j) => String(j.id) === jobParam)
           ? jobParam : (state.jobs[0] ? String(state.jobs[0].id) : '');
         renderJobs();
@@ -299,10 +337,11 @@
         return;
       }
       state.resumes = rr.data || [];
+      // 预选逻辑：优先用 URL 上的 resumeIds（需存在），否则默认取前两份
       const paramIds = String(App.param('resumeIds') || '').split(',').filter(Boolean);
       const valid = paramIds.filter((id) => state.resumes.some((r) => String(r.id) === id));
       const preset = valid.length >= 2 ? valid : state.resumes.slice(0, Math.min(2, state.resumes.length)).map((r) => String(r.id));
-      preset.slice(0, 3).forEach((id) => state.selected.add(id));
+      preset.slice(0, 3).forEach((id) => state.selected.add(id)); // 最多预选 3 份
       renderPicker();
     })();
   })();

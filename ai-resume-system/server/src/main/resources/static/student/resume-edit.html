@@ -5,14 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>简历编辑 · 简历工坊</title>
 <link rel="stylesheet" href="../styles.css">
+<!-- 本页专用样式：右侧完整度卡片吸顶、教育/项目行卡片、检查清单条目 -->
 <style>
+  /* 右侧栏吸顶：滚动表单时完整度始终可见 */
   .side-sticky { position: sticky; top: 24px; }
+  /* 单条教育/项目经历的外框：浅底 + 细边，与页面背景区分 */
   .row-card {
     padding: 14px 15px;
     background: var(--surface-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
   }
+  /* 行内标题与「删除」按钮左右分布 */
   .row-head {
     display: flex;
     align-items: center;
@@ -20,14 +24,18 @@
     gap: 10px;
     margin-bottom: 12px;
   }
+  /* 行标题：小号、加粗、字距略大，作为弱化的分组标识 */
   .row-head-title {
     font-size: 12px;
     font-weight: 600;
     letter-spacing: .04em;
     color: var(--ink-sub);
   }
+  /* 只剩一条时禁用删除，视觉上也要明确不可点 */
   .link-btn[disabled] { opacity: .45; cursor: not-allowed; }
+  /* 检查清单：纵向排列、固定间距 */
   .checklist { display: flex; flex-direction: column; gap: 9px; }
+  /* 单项：图标 + 文案横向对齐，未完成时用淡色 */
   .check-item {
     display: flex;
     align-items: center;
@@ -35,16 +43,23 @@
     font-size: 12.5px;
     color: var(--ink-faint);
   }
+  /* 已完成项：转为正文墨色，提升可读性 */
   .check-item.ok { color: var(--ink); }
+  /* 图标不参与压缩，避免长文案把图标挤扁 */
   .check-item [data-icon] { flex: 0 0 auto; }
+  /* 统一图标尺寸，保证清单排列整齐 */
   .check-item [data-icon] svg { width: 14px; height: 14px; }
+  /* 已完成项的图标改为成功色（绿色对勾） */
   .check-item.ok [data-icon] { color: var(--success); }
+  /* 窄屏取消吸顶，避免遮挡表单 */
   @media (max-width: 1100px) {
     .side-sticky { position: static; }
   }
 </style>
 </head>
+<!-- 仍归属「我的简历」导航项，因为编辑页是列表页的下级 -->
 <body data-page="resumes">
+<!-- ==================== 左侧固定导航（学生端） ==================== -->
 <aside class="app-nav">
   <div class="brand">
     <div class="brand-mark">简</div>
@@ -70,14 +85,17 @@
     </div>
   </div>
 </aside>
+<!-- ==================== 右侧主内容区 ==================== -->
 <main class="app-content">
   <div class="content-wrap">
+    <!-- 页头：面包屑可返回列表；标题在编辑态会被 JS 改为「编辑简历」 -->
     <div class="page-head reveal" style="--d:0">
       <div>
         <div class="breadcrumb"><a href="resumes.html">我的简历</a><span data-icon="chevron-right"></span><span>编辑</span></div>
         <h1 class="page-title" id="editTitle">新建简历</h1>
         <p class="page-sub">必填项用于生成结构化分析输入。</p>
       </div>
+      <!-- 页头操作：导入（隐藏的 file input + 可见按钮代理）、取消、保存 -->
       <div class="page-actions">
         <button class="btn btn-outline" type="button" id="importBtn"><span data-icon="file-plus"></span>从文件导入</button>
         <input type="file" id="importFile" accept=".pdf,.docx,.doc,.txt,.png,.jpg,.jpeg" hidden>
@@ -86,14 +104,19 @@
       </div>
     </div>
 
+    <!-- 敏感信息提醒容器：保存后由 renderSensitive() 写入告警条，无命中则清空 -->
     <div id="sensitiveBox" class="mt-16"></div>
 
+    <!-- 加载态占位：编辑已有简历时先显示，数据到达后隐藏 -->
     <div class="card" id="editLoading">
       <div class="card-body row"><span class="spinner"></span><span class="muted small">正在加载简历…</span></div>
     </div>
 
+    <!-- 主体：左侧表单 + 右侧完整度侧栏（grid-sidebar 两列布局） -->
     <div class="grid grid-sidebar hidden" id="editBody">
+      <!-- novalidate：关闭浏览器原生校验，统一走 validateForm() 的自定义提示 -->
       <form class="stack" id="resumeForm" novalidate>
+        <!-- ---------- 基本信息 ---------- -->
         <section class="card reveal" style="--d:1">
           <div class="card-head">
             <div>
@@ -126,6 +149,7 @@
                 <label class="field-label" for="emailInput">邮箱</label>
                 <input class="input" id="emailInput" maxlength="60" placeholder="name@example.com" autocomplete="off">
               </div>
+              <!-- span-2：跨两列，简介需要更宽的书写空间 -->
               <div class="field span-2">
                 <label class="field-label" for="summaryInput">个人简介</label>
                 <textarea class="textarea" id="summaryInput" maxlength="300" placeholder="用 2-3 句话说明专业背景、项目经验与求职方向"></textarea>
@@ -135,6 +159,7 @@
           </div>
         </section>
 
+        <!-- ---------- 教育经历：动态行，模板见页面底部 #eduRowTpl ---------- -->
         <section class="card reveal" style="--d:2">
           <div class="card-head">
             <div>
@@ -148,6 +173,7 @@
           </div>
         </section>
 
+        <!-- ---------- 项目/实习经历：动态行，模板见 #projectRowTpl ---------- -->
         <section class="card reveal" style="--d:3">
           <div class="card-head">
             <div>
@@ -161,6 +187,7 @@
           </div>
         </section>
 
+        <!-- ---------- 技能清单：输入逗号分隔文本，下方实时渲染标签预览 ---------- -->
         <section class="card reveal" style="--d:4">
           <div class="card-head">
             <div>
@@ -179,6 +206,7 @@
         </section>
       </form>
 
+      <!-- ---------- 右侧完整度侧栏：环形分数 + 进度条 + 检查清单 ---------- -->
       <aside class="card reveal side-sticky" style="--d:5">
         <div class="card-head">
           <div>
@@ -188,6 +216,7 @@
         </div>
         <div class="card-body">
           <div class="row" style="justify-content:center">
+            <!-- 环形进度：--p 为 0–100 的自定义属性，由 JS 更新，CSS 据此画弧 -->
             <div class="score-ring" id="compRing" style="--p:0">
               <div class="score-num" id="compScore">0<small>%</small></div>
             </div>
@@ -203,6 +232,7 @@
             <span class="strong small">检查清单</span>
             <span class="faint small">实时更新</span>
           </div>
+          <!-- 清单条目由 updatePreview() 按字段是否齐全渲染 -->
           <div class="checklist mt-12" id="checklist"></div>
 
           <div class="banner banner--info mt-16">
@@ -218,12 +248,14 @@
   </div>
 </main>
 
+<!-- ==================== 教育经历行模板：克隆后插入 #eduList ==================== -->
 <template id="eduRowTpl">
   <div class="row-card">
     <div class="row-head">
       <span class="row-head-title">教育经历</span>
       <button class="link-btn danger" type="button" data-act="remove-edu"><span data-icon="trash-2"></span>删除</button>
     </div>
+    <!-- data-field 为字段名，JS 通过 fieldOf() 统一读写，避免依赖具体控件顺序 -->
     <div class="form-grid">
       <div class="field">
         <label class="field-label">学校<span class="req">*</span></label>
@@ -256,6 +288,7 @@
   </div>
 </template>
 
+<!-- ==================== 项目/实习经历行模板：克隆后插入 #projectList ==================== -->
 <template id="projectRowTpl">
   <div class="row-card">
     <div class="row-head">
@@ -289,50 +322,56 @@
 <script src="../api.js"></script>
 <script src="../app.js"></script>
 <script>
+  // 初始化外壳（导航选中项复用「我的简历」）
   App.init({ role: 'student', page: 'resumes' });
+  // 页面逻辑 IIFE 隔离
   (function () {
-    const me = App.Auth.current();
-    if (!me || me.role !== 'student') return;
+    const me = App.Auth.current(); // 当前登录用户，用于新建时预填姓名
+    if (!me || me.role !== 'student') return; // 非学生直接退出
 
+    // 简写：按 id 取节点；本页用到大量固定节点，先统一缓存
     const $ = (id) => document.getElementById(id);
-    const form = $('resumeForm');
-    const editTitle = $('editTitle');
-    const editLoading = $('editLoading');
-    const editBody = $('editBody');
-    const saveBtn = $('saveBtn');
-    const saveAnalyzeBtn = $('saveAnalyzeBtn');
-    const importBtn = $('importBtn');
-    const importFile = $('importFile');
-    const resumeName = $('resumeName');
-    const fullName = $('fullName');
-    const jobTarget = $('jobTarget');
-    const phoneInput = $('phoneInput');
-    const emailInput = $('emailInput');
-    const summaryInput = $('summaryInput');
-    const skillsInput = $('skillsInput');
-    const skillPreview = $('skillPreview');
-    const eduList = $('eduList');
-    const projectList = $('projectList');
-    const addEduBtn = $('addEduBtn');
-    const addProjectBtn = $('addProjectBtn');
-    const eduTpl = $('eduRowTpl');
-    const projectTpl = $('projectRowTpl');
-    const compRing = $('compRing');
-    const compScore = $('compScore');
-    const compMeterBar = $('compMeterBar');
-    const compValue = $('compValue');
-    const checklist = $('checklist');
-    const sensitiveBox = $('sensitiveBox');
+    const form = $('resumeForm'); // 表单根节点，用于委托事件与查找错误字段
+    const editTitle = $('editTitle'); // 页面标题（新建/编辑两种文案）
+    const editLoading = $('editLoading'); // 加载态卡片
+    const editBody = $('editBody'); // 表单主体（加载完成前隐藏）
+    const saveBtn = $('saveBtn'); // 保存按钮
+    const saveAnalyzeBtn = $('saveAnalyzeBtn'); // 保存并去分析按钮
+    const importBtn = $('importBtn'); // 导入按钮（代理隐藏的 file input）
+    const importFile = $('importFile'); // 隐藏的文件选择框
+    const resumeName = $('resumeName'); // 简历名称
+    const fullName = $('fullName'); // 姓名
+    const jobTarget = $('jobTarget'); // 求职意向
+    const phoneInput = $('phoneInput'); // 手机号
+    const emailInput = $('emailInput'); // 邮箱
+    const summaryInput = $('summaryInput'); // 个人简介
+    const skillsInput = $('skillsInput'); // 技能原始文本
+    const skillPreview = $('skillPreview'); // 技能标签预览容器
+    const eduList = $('eduList'); // 教育经历行容器
+    const projectList = $('projectList'); // 项目经历行容器
+    const addEduBtn = $('addEduBtn'); // 添加教育经历
+    const addProjectBtn = $('addProjectBtn'); // 添加项目经历
+    const eduTpl = $('eduRowTpl'); // 教育经历模板
+    const projectTpl = $('projectRowTpl'); // 项目经历模板
+    const compRing = $('compRing'); // 完整度圆环
+    const compScore = $('compScore'); // 圆环中央数字
+    const compMeterBar = $('compMeterBar'); // 线性进度条
+    const compValue = $('compValue'); // 完整度百分比文本
+    const checklist = $('checklist'); // 检查清单容器
+    const sensitiveBox = $('sensitiveBox'); // 敏感信息提醒容器
 
-    let editingId = App.param('id') || '';
-    let saving = false;
+    let editingId = App.param('id') || ''; // URL 上的 id：有值即编辑模式，无值为新建
+    let saving = false; // 保存进行中标记，防止重复提交
 
+    // 在一行卡片内按字段名取控件
     const fieldOf = (row, name) => row.querySelector(`[data-field="${name}"]`);
+    // 读取某字段的值并去空格；控件不存在时返回空串，保证调用方无需判空
     const valueOf = (row, name) => {
       const control = fieldOf(row, name);
       return control ? control.value.trim() : '';
     };
 
+    // 重排行标题序号（教育经历 1/2/3…），并同步「只剩一条时禁用删除」
     function refreshRowLabels() {
       const eduRows = App.qsa('.row-card', eduList);
       eduRows.forEach((row, index) => {
@@ -340,7 +379,7 @@
         if (title) title.textContent = `教育经历 ${index + 1}`;
         const btn = row.querySelector('[data-act="remove-edu"]');
         if (btn) {
-          btn.disabled = eduRows.length <= 1;
+          btn.disabled = eduRows.length <= 1; // 至少保留一条，便于对照必填规则
           btn.title = btn.disabled ? '至少保留一条教育经历' : '删除这条教育经历';
         }
       });
@@ -356,20 +395,22 @@
       });
     }
 
+    // 追加一条教育经历行；data 为回填数据，silent 为 true 时批量填充不逐条刷新预览
     function addEduRow(data = {}, silent = false) {
-      const frag = eduTpl.content.cloneNode(true);
+      const frag = eduTpl.content.cloneNode(true); // 克隆模板片段，避免直接改模板
       const row = frag.querySelector('.row-card');
       fieldOf(row, 'school').value = data.school || '';
       fieldOf(row, 'major').value = data.major || '';
-      fieldOf(row, 'degree').value = data.degree || '本科';
+      fieldOf(row, 'degree').value = data.degree || '本科'; // 学历默认本科
       fieldOf(row, 'period').value = data.period || '';
       fieldOf(row, 'gpa').value = data.gpa || '';
       eduList.appendChild(frag);
-      App.renderIcons(eduList);
+      App.renderIcons(eduList); // 新入文档的 data-icon 需要重新渲染成 SVG
       refreshRowLabels();
-      if (!silent) updatePreview();
+      if (!silent) updatePreview(); // 批量导入时由调用方统一刷新，避免重复计算
     }
 
+    // 追加一条项目/实习经历行，逻辑同上
     function addProjectRow(data = {}, silent = false) {
       const frag = projectTpl.content.cloneNode(true);
       const row = frag.querySelector('.row-card');
@@ -383,6 +424,7 @@
       if (!silent) updatePreview();
     }
 
+    // 收集教育经历：过滤掉完全空白的行，避免把空对象提交给后端
     function collectEducation() {
       return App.qsa('.row-card', eduList).map((row) => ({
         school: valueOf(row, 'school'),
@@ -393,6 +435,7 @@
       })).filter((e) => e.school || e.major || e.period || e.gpa);
     }
 
+    // 收集项目经历，同样丢弃全空行
     function collectProjects() {
       return App.qsa('.row-card', projectList).map((row) => ({
         title: valueOf(row, 'title'),
@@ -402,11 +445,13 @@
       })).filter((p) => p.title || p.role || p.period || p.desc);
     }
 
+    // 解析技能：兼容中英文逗号，并用 Set 去重
     function collectSkills() {
       const raw = skillsInput.value.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
       return [...new Set(raw)];
     }
 
+    // 汇总整张表单为提交载荷
     function collectPayload() {
       const payload = {
         name: resumeName.value.trim(),
@@ -419,23 +464,25 @@
         projects: collectProjects(),
         skills: collectSkills()
       };
-      if (editingId) payload.id = editingId;
+      if (editingId) payload.id = editingId; // 带 id 表示更新，否则为新建
       return payload;
     }
 
+    // 计算完整度分值：各字段按重要性加权，总分封顶 100
     function calcCompleteness(r) {
       let s = 0;
-      if (r.name) s += 10;
-      if (r.target) s += 10;
-      if (r.phone) s += 5;
-      if (r.email) s += 5;
-      if ((r.summary || '').length >= 20) s += 15;
-      if ((r.education || []).length) s += 20;
-      if ((r.projects || []).length) s += 25;
-      if ((r.skills || []).length >= 3) s += 15;
+      if (r.name) s += 10; // 简历名称
+      if (r.target) s += 10; // 求职意向
+      if (r.phone) s += 5; // 手机号
+      if (r.email) s += 5; // 邮箱
+      if ((r.summary || '').length >= 20) s += 15; // 简介达到 20 字才算有效
+      if ((r.education || []).length) s += 20; // 有教育经历
+      if ((r.projects || []).length) s += 25; // 有项目经历，权重最高
+      if ((r.skills || []).length >= 3) s += 15; // 技能至少 3 项
       return Math.min(100, s);
     }
 
+    // 渲染技能标签预览；为空时给出引导文案
     function renderSkills(skills) {
       if (!skills.length) {
         skillPreview.innerHTML = '<span class="faint small">尚未添加技能，输入后按逗号分隔</span>';
@@ -444,14 +491,16 @@
       skillPreview.innerHTML = skills.map((s) => `<span class="chip">${App.esc(s)}</span>`).join('');
     }
 
+    // 实时刷新右侧完整度：分值、圆环、进度条、检查清单、技能预览
     function updatePreview() {
       const payload = collectPayload();
       const score = calcCompleteness(payload);
-      compRing.style.setProperty('--p', String(score));
+      compRing.style.setProperty('--p', String(score)); // 圆环角度依赖该自定义属性
       compScore.innerHTML = `${score}<small>%</small>`;
       compMeterBar.style.width = `${score}%`;
       compValue.textContent = `${score}%`;
 
+      // 检查清单：每项为 [文案, 是否满足]
       const checks = [
         ['简历名称', !!payload.name],
         ['求职意向', !!payload.target],
@@ -462,6 +511,7 @@
         ['项目/实习经历', payload.projects.length > 0],
         ['技能 ≥ 3 项', payload.skills.length >= 3]
       ];
+      // 满足项加 ok 类（绿色对勾），否则显示空心圆
       checklist.innerHTML = checks.map(([label, ok]) => `
         <div class="check-item ${ok ? 'ok' : ''}">
           <span data-icon="${ok ? 'check' : 'circle'}"></span>
@@ -472,29 +522,35 @@
       renderSkills(payload.skills);
     }
 
+    // 给控件所在字段打上错误样式；first 用于只记住「第一个」错误字段
     function markInvalid(control, first) {
       if (!control) return first;
       const field = control.closest('.field');
       if (!field) return first;
       field.classList.add('invalid');
-      return first || field;
+      return first || field; // 已有错误字段则保留，保证滚动定位到最靠上的一处
     }
 
+    // 提交前校验：校验通过返回载荷，否则返回 null 并定位到第一个错误
     function validateForm() {
-      App.qsa('.field.invalid', form).forEach((f) => f.classList.remove('invalid'));
+      App.qsa('.field.invalid', form).forEach((f) => f.classList.remove('invalid')); // 先清掉上次的标红
       let firstInvalid = null;
 
+      // 三个文本必填项
       if (!resumeName.value.trim()) firstInvalid = markInvalid(resumeName, firstInvalid);
       if (!fullName.value.trim()) firstInvalid = markInvalid(fullName, firstInvalid);
       if (!jobTarget.value.trim()) firstInvalid = markInvalid(jobTarget, firstInvalid);
 
+      // 教育经历：至少要有一行同时填了学校和专业
       const eduRows = App.qsa('.row-card', eduList);
       const hasEducation = eduRows.some((row) => valueOf(row, 'school') && valueOf(row, 'major'));
       if (!hasEducation && eduRows.length) {
+        // 只在第一行标红，避免整页泛红
         firstInvalid = markInvalid(fieldOf(eduRows[0], 'school'), firstInvalid);
         firstInvalid = markInvalid(fieldOf(eduRows[0], 'major'), firstInvalid);
       }
 
+      // 项目经历：至少要有一行同时填了名称和描述
       const projectRows = App.qsa('.row-card', projectList);
       const hasProject = projectRows.some((row) => valueOf(row, 'title') && valueOf(row, 'desc'));
       if (!hasProject && projectRows.length) {
@@ -503,6 +559,7 @@
       }
 
       if (firstInvalid) {
+        // 先滚动到错误位置，再聚焦输入框；preventScroll 避免聚焦时页面二次跳动
         firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
         const control = firstInvalid.querySelector('.input, .textarea, .select');
         if (control) control.focus({ preventScroll: true });
@@ -512,6 +569,7 @@
       return collectPayload();
     }
 
+    // 切换保存中状态：禁用两个按钮并显示加载文案，结束后还原
     function setSaving(on) {
       saveBtn.disabled = on;
       saveAnalyzeBtn.disabled = on;
@@ -521,18 +579,19 @@
       saveAnalyzeBtn.innerHTML = on
         ? '<span class="spinner"></span>正在保存…'
         : '<span data-icon="sparkles"></span>保存并去分析';
-      App.renderIcons(saveBtn);
+      App.renderIcons(saveBtn); // 还原后重新把 data-icon 渲染成 SVG
       App.renderIcons(saveAnalyzeBtn);
     }
 
+    // 保存主流程；goAnalyze 为 true 表示保存成功后跳转分析页
     async function save(goAnalyze) {
-      if (saving) return;
+      if (saving) return; // 并发保护
       const payload = validateForm();
       if (!payload) {
         App.toast('请先补全标红的必填项', 'error');
         return;
       }
-      const isNew = !editingId;
+      const isNew = !editingId; // 记录是新建还是编辑，决定保存后的默认去向
       saving = true;
       setSaving(true);
       try {
@@ -541,24 +600,26 @@
           App.toast(res.message || '保存失败', 'error');
           return;
         }
-        editingId = res.data.id;
+        editingId = res.data.id; // 新建后回写 id，页面即转为编辑模式，再次保存不会重复创建
         App.toast('简历已保存', 'success');
         updatePreview();
-        renderSensitive(res.data.sensitiveWarnings);
+        renderSensitive(res.data.sensitiveWarnings); // 保存后展示敏感信息提醒
         if (goAnalyze) {
+          // 「保存并去分析」：带简历 id 跳转到分析页
           location.href = `analysis.html?resume=${encodeURIComponent(editingId)}`;
           return;
         }
-        if (isNew) location.href = 'resumes.html';
+        if (isNew) location.href = 'resumes.html'; // 新建完成后回列表；编辑则留在当前页继续改
       } catch (err) {
         App.toast('保存失败，请稍后重试', 'error');
       } finally {
         saving = false;
-        setSaving(false);
+        setSaving(false); // 无论成功失败都解除按钮锁定
       }
     }
 
     /** 敏感信息提醒（FR-RESUME-03）：仅提示，不阻断保存 */
+    // 渲染手机号/身份证等敏感信息告警；无命中则清空容器
     function renderSensitive(list) {
       const items = list || [];
       if (!items.length) {
@@ -579,12 +640,15 @@
     }
 
     /** 文件导入（FR-RESUME-04）：解析结果先预览，确认后填入表单，不直接保存 */
+    // 生成一行「键 - 值」展示，用于导入预览弹窗
     function importRow(label, value) {
       return `<div class="kv-row"><span class="kv-key">${label}</span><span class="kv-val">${App.esc(value || '未识别')}</span></div>`;
     }
 
+    // 把导入草稿写入表单：已有内容不覆盖名称，其余字段有值才填
     function applyImportDraft(d) {
       if (!resumeName.value.trim()) {
+        // 用文件名（去掉扩展名）拼一个默认简历名，方便用户辨认来源
         const base = String(d.fileName || '导入简历').replace(/\.[^.]+$/, '');
         resumeName.value = base + ' · 导入';
       }
@@ -593,19 +657,20 @@
       if (d.phone) phoneInput.value = d.phone;
       if (d.email) emailInput.value = d.email;
       if (d.summary) summaryInput.value = d.summary;
-      if ((d.skills || []).length) skillsInput.value = d.skills.join('，');
+      if ((d.skills || []).length) skillsInput.value = d.skills.join('，'); // 数组转回中文逗号文本
       if ((d.projects || []).length) {
-        projectList.innerHTML = '';
+        projectList.innerHTML = ''; // 有识别结果时整体替换，避免与旧行混杂
         d.projects.forEach((p) => addProjectRow({
           title: p.title || '', role: p.role || '', period: p.period || '', desc: p.desc || ''
-        }, true));
+        }, true)); // silent：批量添加后统一刷新
       }
       refreshRowLabels();
       updatePreview();
       App.toast('已填入表单，请核对必填项后保存', 'success');
-      form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      form.scrollIntoView({ behavior: 'smooth', block: 'start' }); // 滚回表单顶部，引导逐项核对
     }
 
+    // 打开导入结果预览弹窗：展示解析字段、项目列表、告警与原文预览
     function openImportModal(d) {
       const projects = d.projects || [];
       const warnings = d.warnings || [];
@@ -624,6 +689,7 @@
           <div class="mt-16">
             <div class="small strong">识别到的项目经历（${projects.length}）</div>
             ${projects.length
+              // 有项目：逐条展示标题与截断到 160 字的描述
               ? `<div class="list mt-8">${projects.map((p) => `
                   <div class="list-item">
                     <div class="list-item-main">
@@ -644,7 +710,7 @@
         footer: `<button class="btn btn-ghost" type="button" data-act="cancel">取消</button>
                  <button class="btn btn-primary" type="button" data-act="apply"><span data-icon="check"></span>填入表单</button>`
       });
-      App.renderIcons(m.el);
+      App.renderIcons(m.el); // 弹窗内容是新插入的 DOM，需重新渲染图标
       m.el.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
       m.el.querySelector('[data-act="apply"]').addEventListener('click', () => {
         applyImportDraft(d);
@@ -652,9 +718,10 @@
       });
     }
 
+    // 处理导入文件：先做格式与体积校验，再上传解析
     async function handleImport(file) {
       if (!file) return;
-      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      const ext = (file.name.split('.').pop() || '').toLowerCase(); // 取扩展名并转小写
       if (!['pdf', 'docx', 'doc', 'txt', 'png', 'jpg', 'jpeg'].includes(ext)) {
         App.toast('仅支持 PDF、DOCX、DOC、TXT 与图片（PNG/JPG）格式', 'error');
         return;
@@ -663,7 +730,7 @@
         App.toast('文件不能超过 5MB', 'error');
         return;
       }
-      const old = importBtn.innerHTML;
+      const old = importBtn.innerHTML; // 备份按钮文案，解析结束后还原
       importBtn.disabled = true;
       importBtn.innerHTML = '<span class="spinner"></span>解析中';
       // 扫描件 OCR 可能耗时较久，展示已用时长，避免用户以为页面卡死
@@ -676,6 +743,7 @@
       try {
         res = await Api.Resume.importFile(file);
       } finally {
+        // 无论成功失败都要停表、恢复按钮、清空 input，否则同一文件无法再次选择
         clearInterval(tick);
         importBtn.disabled = false;
         importBtn.innerHTML = old;
@@ -687,6 +755,7 @@
         return;
       }
       if (editingId) {
+        // 编辑已有简历时，导入会覆盖部分字段，先明确告知并二次确认
         const go = await App.confirm({
           title: '覆盖当前表单？',
           text: '导入结果会覆盖当前已填写的姓名、联系方式、简介、技能与项目，未保存的修改将丢失。',
@@ -698,18 +767,21 @@
       openImportModal(res.data);
     }
 
+    // 用后端返回的简历数据回填整个表单
     function fillForm(r) {
       resumeName.value = r.name || '';
-      fullName.value = r.personName || me.name || '';
+      fullName.value = r.personName || me.name || ''; // 后端没存姓名时退回登录用户名
       jobTarget.value = r.target || '';
       phoneInput.value = r.phone || '';
       emailInput.value = r.email || '';
       summaryInput.value = r.summary || '';
 
+      // 教育经历：先清空再逐条重建；一条都没有时补一个空行，保证可编辑
       eduList.innerHTML = '';
       (r.education || []).forEach((e) => addEduRow(e, true));
       if (!App.qsa('.row-card', eduList).length) addEduRow({}, true);
 
+      // 项目经历同理
       projectList.innerHTML = '';
       (r.projects || []).forEach((p) => addProjectRow(p, true));
       if (!App.qsa('.row-card', projectList).length) addProjectRow({}, true);
@@ -717,18 +789,21 @@
       skillsInput.value = (r.skills || []).join('，');
       refreshRowLabels();
       updatePreview();
-      renderSensitive(r.sensitiveWarnings);
+      renderSensitive(r.sensitiveWarnings); // 打开已有简历时也提示历史敏感信息
     }
 
+    // 编辑模式：按 id 拉取简历详情
     async function loadExisting() {
       try {
         const res = await Api.Resume.get(editingId);
         if (res.code !== 0) {
           App.toast(res.message || '简历不存在', 'error');
+          // 稍作停留再跳回列表，让用户看清提示
           setTimeout(() => { location.href = 'resumes.html'; }, 600);
           return;
         }
         fillForm(res.data);
+        // 加载完成后切换显示态，并解除保存按钮锁定
         editLoading.classList.add('hidden');
         editBody.classList.remove('hidden');
         saveBtn.disabled = false;
@@ -739,51 +814,59 @@
       }
     }
 
+    // 导入：点击可见按钮时转发到隐藏的 file input
     importBtn.addEventListener('click', () => importFile.click());
     importFile.addEventListener('change', () => handleImport(importFile.files[0]));
 
+    // 新增行
     addEduBtn.addEventListener('click', () => addEduRow({}));
     addProjectBtn.addEventListener('click', () => addProjectRow({}));
 
+    // 删除行：统一在表单上委托，兼容动态插入的行
     form.addEventListener('click', (e) => {
       const removeBtn = e.target.closest('[data-act="remove-edu"], [data-act="remove-project"]');
       if (!removeBtn) return;
+      // 按动作名判断操作的是哪个列表
       const list = removeBtn.dataset.act === 'remove-edu' ? eduList : projectList;
-      if (App.qsa('.row-card', list).length <= 1) return;
+      if (App.qsa('.row-card', list).length <= 1) return; // 最后一条不允许删除
       removeBtn.closest('.row-card').remove();
-      refreshRowLabels();
-      updatePreview();
+      refreshRowLabels(); // 序号需要重排
+      updatePreview(); // 完整度随之变化
     });
 
+    // 任意输入：清掉该字段的错误态，并实时刷新完整度
     form.addEventListener('input', (e) => {
       const field = e.target.closest('.field');
       if (field) field.classList.remove('invalid');
       updatePreview();
     });
 
+    // 下拉等控件变化（input 事件不一定触发）时也刷新预览
     form.addEventListener('change', () => updatePreview());
 
+    // 表单提交（回车触发）：阻止默认跳转，走统一保存流程
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       save(false);
     });
 
-    saveBtn.addEventListener('click', () => save(false));
-    saveAnalyzeBtn.addEventListener('click', () => save(true));
+    saveBtn.addEventListener('click', () => save(false)); // 仅保存
+    saveAnalyzeBtn.addEventListener('click', () => save(true)); // 保存后去分析
 
+    // 入口分流：URL 带 id 走编辑，否则走新建初始化
     if (editingId) {
       editTitle.textContent = '编辑简历';
-      editLoading.classList.remove('hidden');
+      editLoading.classList.remove('hidden'); // 先显示加载态
       editBody.classList.add('hidden');
-      saveBtn.disabled = true;
+      saveBtn.disabled = true; // 数据未就绪前禁止保存
       saveAnalyzeBtn.disabled = true;
       loadExisting();
     } else {
       editTitle.textContent = '新建简历';
       editLoading.classList.add('hidden');
       editBody.classList.remove('hidden');
-      addEduRow({}, true);
-      addProjectRow({}, true);
+      addEduRow({}, true); // 新建时默认给一条空教育经历
+      addProjectRow({}, true); // 以及一条空项目经历
       updatePreview();
     }
   })();

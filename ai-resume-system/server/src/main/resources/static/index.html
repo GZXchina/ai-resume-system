@@ -1,15 +1,21 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+<!-- 字符编码与移动端视口：保证中文不乱码、窄屏按设备宽度渲染 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 页面标题（浏览器标签页文案） -->
 <title>登录 · 简历工坊</title>
+<!-- 唯一的全局样式表，所有页面共用 -->
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<!-- 登录页整体：左侧品牌介绍 + 右侧表单，桌面端左右分栏，窄屏自动堆叠 -->
 <div class="auth-shell">
+  <!-- 左侧品牌区：只做介绍，不参与业务逻辑 -->
   <section class="auth-hero">
     <div>
+      <!-- 品牌标识：字标「简」+ 中英文名称 -->
       <div class="auth-brand">
         <div class="brand-mark">简</div>
         <div>
@@ -17,8 +23,11 @@
           <span>AI RESUME STUDIO</span>
         </div>
       </div>
+      <!-- 主标题：em 标签用于强调后半句，由样式加高亮 -->
       <h1>让每一份简历，<br>对准<em>那一个岗位</em>。</h1>
+      <!-- 一句话说明产品价值 -->
       <p class="lead">把简历与目标岗位 JD 放在一起分析，得到匹配度、缺失关键词与可执行的修改建议，并保留每一次修改的版本。</p>
+      <!-- 三项核心能力：图标 + 加粗小标题 + 说明 -->
       <div class="auth-features">
         <div class="auth-feature">
           <span class="fi" data-icon="target"></span>
@@ -34,6 +43,7 @@
         </div>
       </div>
     </div>
+    <!-- 页脚说明：项目性质与数据存放位置 -->
     <div class="auth-hero-foot">
       <span>课程实训项目</span>
       <span>·</span>
@@ -41,20 +51,25 @@
     </div>
   </section>
 
+  <!-- 右侧表单区：登录与注册两块表单共用同一张卡片，通过切换显示 -->
   <section class="auth-panel">
     <div class="auth-card">
+      <!-- 标题与副标题随「登录/注册」切换而改写，由脚本控制 -->
       <h2 id="authTitle">欢迎回来</h2>
       <p class="sub" id="authSub">登录后继续维护简历与查看分析结果</p>
 
+      <!-- 页签：用 role=tab 标注无障碍语义，aria-selected 由脚本同步 -->
       <div class="auth-tabs" role="tablist">
         <button class="auth-tab active" id="tabLogin" type="button" role="tab" aria-selected="true">登录</button>
         <button class="auth-tab" id="tabRegister" type="button" role="tab" aria-selected="false">注册</button>
       </div>
 
+      <!-- 登录表单：novalidate 关掉浏览器原生校验，改用自定义错误提示 -->
       <form class="auth-form" id="loginForm" novalidate>
         <div class="field" id="loginAccountField">
           <label class="field-label" for="loginAccount">账号</label>
           <input class="input" id="loginAccount" autocomplete="username" placeholder="请输入账号">
+          <!-- 错误文案默认隐藏，字段校验失败时由 .invalid 类显示 -->
           <div class="field-error">请输入账号</div>
         </div>
         <div class="field" id="loginPasswordField">
@@ -65,6 +80,7 @@
         <button class="btn btn-primary btn-block" id="loginBtn" type="submit">登 录</button>
       </form>
 
+      <!-- 注册表单：默认隐藏，切到「注册」页签时显示 -->
       <form class="auth-form hidden" id="registerForm" novalidate>
         <div class="field" id="regNameField">
           <label class="field-label" for="regName">昵称</label>
@@ -89,6 +105,7 @@
         <button class="btn btn-primary btn-block" id="registerBtn" type="submit">创建学生账号</button>
       </form>
 
+      <!-- 演示账号：一键填充，方便课堂演示与验收 -->
       <div class="auth-demo">
         <strong>演示账号</strong>（数据库种子数据）
         <div class="row">
@@ -101,49 +118,55 @@
   </section>
 </div>
 
+<!-- 先加载 API 客户端与 UI 工具，再执行页面脚本，保证 App/Api 已就绪 -->
 <script src="api.js"></script>
 <script src="app.js"></script>
 <script>
+// 登录页脚本：已登录直接跳转，未登录可切换登录/注册并提交
 (function () {
-  App.renderIcons();
+  App.renderIcons(); // 渲染页面里所有 data-icon 占位图标
 
-  const existing = App.Auth.current();
+  const existing = App.Auth.current(); // 读取本地会话
   if (existing) {
+    // 已有会话：按角色直接进对应首页，避免重复登录
     location.replace(existing.role === 'admin' ? 'admin/dashboard.html' : 'student/dashboard.html');
     return;
   }
 
-  const $ = App.qs;
-  const loginForm = $('#loginForm');
-  const registerForm = $('#registerForm');
-  const tabLogin = $('#tabLogin');
-  const tabRegister = $('#tabRegister');
-  const authTitle = $('#authTitle');
-  const authSub = $('#authSub');
+  const $ = App.qs; // 简写查询选择器
+  const loginForm = $('#loginForm'); // 登录表单
+  const registerForm = $('#registerForm'); // 注册表单
+  const tabLogin = $('#tabLogin'); // 登录页签
+  const tabRegister = $('#tabRegister'); // 注册页签
+  const authTitle = $('#authTitle'); // 卡片主标题
+  const authSub = $('#authSub'); // 卡片副标题
 
+  // 给字段加/去错误态（由 .invalid 类控制红框与错误文案是否显示）
   function setFieldError(id, invalid) {
     const field = $(id);
     field.classList.toggle('invalid', invalid);
   }
 
+  // 切换登录/注册视图
   function switchTab(which) {
-    const isLogin = which === 'login';
+    const isLogin = which === 'login'; // 是否切到登录
     tabLogin.classList.toggle('active', isLogin);
     tabRegister.classList.toggle('active', !isLogin);
     tabLogin.setAttribute('aria-selected', String(isLogin));
     tabRegister.setAttribute('aria-selected', String(!isLogin));
-    loginForm.classList.toggle('hidden', !isLogin);
+    loginForm.classList.toggle('hidden', !isLogin); // 表单显隐
     registerForm.classList.toggle('hidden', isLogin);
-    authTitle.textContent = isLogin ? '欢迎回来' : '创建学生账号';
+    authTitle.textContent = isLogin ? '欢迎回来' : '创建学生账号'; // 同步标题文案
     authSub.textContent = isLogin ? '登录后继续维护简历与查看分析结果' : '注册后即可维护简历并发起 AI 分析';
-    document.querySelectorAll('.field').forEach((f) => f.classList.remove('invalid'));
+    document.querySelectorAll('.field').forEach((f) => f.classList.remove('invalid')); // 切页签时清掉上次的错误态
   }
 
   tabLogin.addEventListener('click', () => switchTab('login'));
   tabRegister.addEventListener('click', () => switchTab('register'));
 
+  // 填充演示账号并给出提示
   function fill(account, password) {
-    switchTab('login');
+    switchTab('login'); // 演示账号都是登录用，先切回登录
     $('#loginAccount').value = account;
     $('#loginPassword').value = password;
     App.toast(`已填入${account === 'admin' ? '管理员' : '学生'}演示账号，点击「登录」继续`, 'info');
@@ -151,37 +174,40 @@
   $('#fillStudent').addEventListener('click', () => fill('linzhiyuan', '123456'));
   $('#fillAdmin').addEventListener('click', () => fill('admin', 'admin123'));
 
+  // 登录提交
   loginForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const account = $('#loginAccount').value.trim();
-    const password = $('#loginPassword').value;
-    const badAccount = !account;
-    const badPassword = !password;
+    e.preventDefault(); // 阻止表单默认刷新
+    const account = $('#loginAccount').value.trim(); // 账号去空格
+    const password = $('#loginPassword').value; // 密码原样取值
+    const badAccount = !account; // 空账号
+    const badPassword = !password; // 空密码
     setFieldError('#loginAccountField', badAccount);
     setFieldError('#loginPasswordField', badPassword);
-    if (badAccount || badPassword) return;
+    if (badAccount || badPassword) return; // 前端校验不通过就不发请求
 
     const btn = $('#loginBtn');
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner spinner--light"></span> 正在登录';
+    btn.disabled = true; // 提交期间禁用，避免重复登录
+    btn.innerHTML = '<span class="spinner spinner--light"></span> 正在登录'; // 显示加载态
     const res = await Api.Auth.login({ account, password });
     if (res.code !== 0) {
-      btn.disabled = false;
+      btn.disabled = false; // 失败要恢复按钮，用户才能重试
       btn.textContent = '登 录';
       App.toast(res.message, 'error');
       return;
     }
-    App.Auth.set(res.data);
-    location.href = res.data.role === 'admin' ? 'admin/dashboard.html' : 'student/dashboard.html';
+    App.Auth.set(res.data); // 写入本地会话（含 token 与用户信息）
+    location.href = res.data.role === 'admin' ? 'admin/dashboard.html' : 'student/dashboard.html'; // 按角色跳转
   });
 
+  // 注册提交
   registerForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const name = $('#regName').value.trim();
-    const account = $('#regAccount').value.trim();
-    const password = $('#regPassword').value;
-    const confirm = $('#regConfirm').value;
+    const name = $('#regName').value.trim(); // 昵称
+    const account = $('#regAccount').value.trim(); // 账号
+    const password = $('#regPassword').value; // 密码
+    const confirm = $('#regConfirm').value; // 确认密码
 
+    // 与后端一致的前端校验：昵称必填、账号 4~20 位、密码至少 6 位、两次一致
     const badName = !name;
     const badAccount = account.length < 4 || account.length > 20;
     const badPassword = password.length < 6;
@@ -200,9 +226,9 @@
     btn.textContent = '创建学生账号';
     if (res.code !== 0) { App.toast(res.message, 'error'); return; }
 
-    App.toast('注册成功，请使用新账号登录', 'success');
+    App.toast('注册成功，请使用新账号登录', 'success'); // 注册成功不自动登录，回到登录页签
     switchTab('login');
-    $('#loginAccount').value = account;
+    $('#loginAccount').value = account; // 顺手填好账号，减少输入
     $('#loginPassword').value = '';
     $('#loginPassword').focus();
   });

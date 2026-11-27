@@ -2,17 +2,23 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<!-- 移动端适配：宽度跟随设备、初始缩放 1:1 -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>岗位管理 · 简历工坊</title>
+<!-- 全站统一样式表：导航、卡片、表格、弹窗、骨架屏等组件均在此定义 -->
 <link rel="stylesheet" href="../styles.css">
 </head>
+<!-- data-page 供 app.js 读取，用于高亮对应导航项与埋点 -->
 <body data-page="jobs">
+<!-- ==================== 左侧固定导航（学生端） ==================== -->
 <aside class="app-nav">
+  <!-- 品牌区：图标 + 中英文名称 -->
   <div class="brand">
     <div class="brand-mark">简</div>
     <div class="brand-text"><strong>简历工坊</strong><span>AI RESUME STUDIO</span></div>
   </div>
   <div class="nav-group-label">学生工作区</div>
+  <!-- 导航项列表：data-nav 与各页面 body 的 data-page 对应，用于选中态；data-icon 为图标名 -->
   <nav class="nav-list" aria-label="学生端导航">
     <a class="nav-item" data-nav="dashboard" href="dashboard.html"><span class="nav-ic" data-icon="layout-dashboard"></span><span>工作台</span></a>
     <a class="nav-item" data-nav="resumes" href="resumes.html"><span class="nav-ic" data-icon="file-text"></span><span>我的简历</span></a>
@@ -23,23 +29,29 @@
     <a class="nav-item" data-nav="compare" href="compare.html"><span class="nav-ic" data-icon="target"></span><span>简历对比</span></a>
     <a class="nav-item" data-nav="api-console" href="api-console.html"><span class="nav-ic" data-icon="server"></span><span>API 控制台</span></a>
   </nav>
+  <!-- 导航底部：数据存放提示 + 当前登录用户卡片 -->
   <div class="nav-foot">
     <div class="nav-tip"><span data-icon="shield"></span><span>数据保存在本机服务与数据库</span></div>
     <div class="user-card">
+      <!-- 头像文字、用户名、角色标签均由 app.js 在 init 后填充 -->
       <div class="avatar" id="navAvatar">林</div>
       <div class="user-meta"><strong id="navUserName">林知远</strong><span>学生账号</span></div>
+      <!-- 退出登录：清除本地凭证并回到登录页 -->
       <button class="icon-btn" id="logoutBtn" type="button" title="退出登录" aria-label="退出登录"><span data-icon="log-out"></span></button>
     </div>
   </div>
 </aside>
+<!-- ==================== 右侧主内容区 ==================== -->
 <main class="app-content">
   <div class="content-wrap">
+    <!-- 面包屑：标明当前所处层级 -->
     <div class="breadcrumb reveal">
       <span>学生工作区</span>
       <span data-icon="chevron-right"></span>
       <span>岗位管理</span>
     </div>
 
+    <!-- 页面标题区：标题 + 说明 + 右上角主操作按钮（--d 控制入场动画延迟） -->
     <div class="page-head reveal" style="--d:1">
       <div>
         <h1 class="page-title">岗位管理</h1>
@@ -50,12 +62,14 @@
       </div>
     </div>
 
+    <!-- 工具栏：左侧搜索框 + 右侧「匹配度排序简历选择器」和岗位计数 -->
     <div class="toolbar reveal" style="--d:2">
       <div class="search-box">
         <span data-icon="search"></span>
         <input class="input" id="jobSearch" type="search" placeholder="搜索岗位名称或公司" autocomplete="off">
       </div>
       <div class="row wrap" style="gap:10px">
+        <!-- 初始 disabled，等 loadResumeOptions() 拿到简历列表后才启用；选中某份简历后按匹配度排序 -->
         <select class="select" id="matchResumeSelect" style="min-width:230px" disabled>
           <option value="">加载简历中…</option>
         </select>
@@ -63,11 +77,13 @@
       </div>
     </div>
 
+    <!-- 匹配度口径说明条：仅在选中简历（需要排序）时显示，由 renderList() 切换 hidden -->
     <div class="banner banner--info reveal hidden" id="matchHint" style="--d:2">
       <span data-icon="target"></span>
       <div>匹配度 = 岗位 JD 关键词在本人简历（简介、技能、项目描述）中的覆盖率，仅用于排序参考，正式结果以分析任务为准。</div>
     </div>
 
+    <!-- 岗位列表卡片：tbody 内容由 JS 渲染（骨架屏 → 数据行 / 空态 / 错误态） -->
     <div class="card reveal" style="--d:3">
       <div class="tbl-wrap">
         <table class="tbl">
@@ -86,31 +102,38 @@
     </div>
   </div>
 </main>
+<!-- 接口层：封装请求、鉴权头、超时与离线缓存 -->
 <script src="../api.js"></script>
+<!-- 通用层：图标渲染、Toast、Modal、选择器等 UI 能力 -->
 <script src="../app.js"></script>
 <script>
+  // 初始化应用外壳：校验登录态、填充用户信息、渲染图标与导航选中态
   App.init({ role: 'student', page: 'jobs' });
 
+// 页面级逻辑用 IIFE 包裹，避免变量泄漏到全局
 (function () {
-  const $ = App.qs;
-  const jobsBody = $('#jobsBody');
-  const jobCount = $('#jobCount');
-  const searchInput = $('#jobSearch');
-  const newJobBtn = $('#newJobBtn');
-  const matchResumeSelect = $('#matchResumeSelect');
-  const matchHint = $('#matchHint');
+  const $ = App.qs; // 简写选择器工具
+  const jobsBody = $('#jobsBody'); // 岗位表格 tbody，所有渲染都写入这里
+  const jobCount = $('#jobCount'); // 「共 N 个岗位」计数文本
+  const searchInput = $('#jobSearch'); // 搜索输入框
+  const newJobBtn = $('#newJobBtn'); // 「新建岗位」按钮
+  const matchResumeSelect = $('#matchResumeSelect'); // 匹配度排序所依据的简历选择器
+  const matchHint = $('#matchHint'); // 匹配度口径说明条
 
-  let jobs = [];
-  let editingId = null;
-  let searchTimer = null;
-  let reqSeq = 0;
-  let matchResumeId = '';
+  // ---- 页面状态 ----
+  let jobs = []; // 当前列表数据（接口返回的原始岗位数组）
+  let editingId = null; // 正在编辑的岗位 id；null 表示新建
+  let searchTimer = null; // 搜索防抖定时器句柄
+  let reqSeq = 0; // 请求序号，用于丢弃过期响应，避免旧结果覆盖新结果
+  let matchResumeId = ''; // 当前用于计算匹配度的简历 id；空串表示不排序
 
+  // 把「逗号分隔字符串」解析为关键词数组：同时兼容中英文逗号，去掉首尾空格与空项
   const parseKeywords = (value) => String(value || '')
     .split(/[,，]/)
     .map((s) => s.trim())
     .filter(Boolean);
 
+  // 渲染骨架屏：加载期间用 4 行灰条占位，避免表格高度跳动
   function renderSkeleton() {
     jobsBody.innerHTML = Array.from({ length: 4 }).map(() => `
       <tr>
@@ -122,10 +145,11 @@
       </tr>`).join('');
   }
 
+  // 生成「匹配度」单元格：未选简历则占位；JD 无关键词则说明；否则显示分值 + 进度条 + 覆盖率
   function matchCell(job) {
-    if (!matchResumeId) return '<span class="small faint">—</span>';
-    if (!job.keywordCount) return '<span class="small faint">JD 无可识别关键词</span>';
-    const score = Number(job.matchScore) || 0;
+    if (!matchResumeId) return '<span class="small faint">—</span>'; // 未启用排序，不展示匹配度
+    if (!job.keywordCount) return '<span class="small faint">JD 无可识别关键词</span>'; // 分母为 0 无法计算
+    const score = Number(job.matchScore) || 0; // 后端返回的分值，异常值兜底为 0
     return `
       <div class="row" style="gap:8px">
         <span class="num strong">${score}</span>
@@ -134,8 +158,10 @@
       <div class="cell-sub">覆盖 ${job.matched.length}/${job.keywordCount} 个关键词</div>`;
   }
 
+  // 生成单个岗位的数据行 HTML
   function rowHTML(job) {
-    const keywords = job.keywords || [];
+    const keywords = job.keywords || []; // 关键词数组，可能为空
+    // 最多展示前 3 个关键词，其余折叠为「+N」，避免撑破表格列宽
     const chips = keywords.slice(0, 3).map((k) => `<span class="chip">${App.esc(k)}</span>`).join('');
     const more = keywords.length > 3 ? `<span class="chip">+${keywords.length - 3}</span>` : '';
     return `
@@ -150,19 +176,24 @@
         <td>
           <div class="actions">
             <button class="btn btn-outline btn-sm" type="button" data-act="edit" data-id="${job.id}"><span data-icon="edit-3"></span>编辑</button>
+            <!-- 「用它分析」跳转分析页，并通过 job 参数预选该岗位 -->
             <a class="btn btn-primary btn-sm" href="analysis.html?job=${encodeURIComponent(job.id)}"><span data-icon="arrow-right"></span>用它分析</a>
           </div>
         </td>
       </tr>`;
   }
 
+  // 根据当前 jobs 数组渲染列表，并处理空态
   function renderList() {
+    // 计数文案随「是否按匹配度排序」变化，让用户知道顺序含义
     jobCount.textContent = matchResumeId
       ? `共 ${jobs.length} 个岗位 · 已按匹配度排序`
       : `共 ${jobs.length} 个岗位`;
+    // 只有启用匹配度排序时才展示口径说明
     matchHint.classList.toggle('hidden', !matchResumeId);
-    const q = searchInput.value.trim();
+    const q = searchInput.value.trim(); // 当前搜索词，决定空态文案是「没搜到」还是「还没建」
     if (!jobs.length) {
+      // 空态：区分「搜索无结果」与「尚无数据」，并给出对应的下一步操作按钮
       jobsBody.innerHTML = `
         <tr>
           <td colspan="5">
@@ -176,22 +207,24 @@
             </div>
           </td>
         </tr>`;
-      App.renderIcons(jobsBody);
+      App.renderIcons(jobsBody); // 把 data-icon 占位替换为真实 SVG
       return;
     }
-    jobsBody.innerHTML = jobs.map(rowHTML).join('');
+    jobsBody.innerHTML = jobs.map(rowHTML).join(''); // 正常态：逐行拼装
     App.renderIcons(jobsBody);
   }
 
+  // 加载岗位列表：根据是否选中简历，决定调用「带匹配度」还是「普通列表」接口
   async function loadJobs() {
-    const my = ++reqSeq;
-    const q = searchInput.value.trim();
-    renderSkeleton();
+    const my = ++reqSeq; // 本次请求的序号，闭包内后续用它判断自己是否已过期
+    const q = searchInput.value.trim(); // 搜索条件
+    renderSkeleton(); // 先占位，避免旧数据残留
     const res = matchResumeId
-      ? await Api.Job.match({ resumeId: matchResumeId, q })
-      : await Api.Job.list({ q });
-    if (my !== reqSeq) return;
+      ? await Api.Job.match({ resumeId: matchResumeId, q }) // 需要排序：走匹配度接口
+      : await Api.Job.list({ q }); // 普通列表：只按关键词筛选
+    if (my !== reqSeq) return; // 已有更新的请求发出，丢弃本次结果
     if (res.code !== 0) {
+      // 错误态：显示后端返回的消息并提供重试
       jobCount.textContent = '—';
       jobsBody.innerHTML = `
         <tr>
@@ -208,31 +241,37 @@
       App.toast(res.message, 'error');
       return;
     }
+    // 两种接口的返回结构不同：匹配接口包了一层 { jobs: [...] }，普通接口直接是数组
     jobs = matchResumeId ? ((res.data && res.data.jobs) || []) : (res.data || []);
     renderList();
   }
 
+  // 加载简历下拉选项，用于选择「按哪份简历计算匹配度」
   async function loadResumeOptions() {
     const res = await Api.Resume.list();
     if (res.code !== 0) {
+      // 简历接口失败：下拉不可用，但不阻塞岗位列表展示
       matchResumeSelect.innerHTML = '<option value="">匹配度暂不可用</option>';
       return;
     }
     const resumes = res.data || [];
     if (!resumes.length) {
+      // 无简历时无从计算覆盖度，给出明确提示
       matchResumeSelect.innerHTML = '<option value="">暂无简历，无法计算匹配度</option>';
       return;
     }
+    // 首项为「不排序」，其后每份简历生成一个选项
     matchResumeSelect.innerHTML = '<option value="">全部岗位（不排序）</option>'
       + resumes.map((r) => `<option value="${r.id}">按「${App.esc(r.name)}」匹配度排序</option>`).join('');
-    matchResumeSelect.disabled = false;
-    const param = App.param('resumeId');
+    matchResumeSelect.disabled = false; // 有数据才允许交互
+    const param = App.param('resumeId'); // 支持从其他页面带参跳转过来直接预选简历
     if (param && resumes.some((r) => r.id === param)) {
-      matchResumeSelect.value = param;
-      matchResumeId = param;
+      matchResumeSelect.value = param; // 回填下拉显示值
+      matchResumeId = param; // 同步内部状态，使首次加载即按匹配度排序
     }
   }
 
+  // 实时预览关键词解析结果：让用户看到「逗号分隔文本」被拆成了哪些标签
   function paintKeywordPreview(preview, input) {
     const list = parseKeywords(input.value);
     preview.innerHTML = list.length
@@ -240,9 +279,10 @@
       : '<span class="small faint">解析后的关键词会显示在这里</span>';
   }
 
+  // 打开新建/编辑岗位弹窗；job 为 null 表示新建
   function openJobModal(job) {
-    editingId = job ? job.id : null;
-    const keywordText = job ? (job.keywords || []).join('，') : '';
+    editingId = job ? job.id : null; // 记录编辑目标，保存时据此决定带不带 id
+    const keywordText = job ? (job.keywords || []).join('，') : ''; // 关键词数组转回中文逗号分隔文本
     const m = App.modal({
       title: job ? '编辑岗位' : '新建岗位',
       sub: job ? '保存后更新该岗位的 JD 与关键词，历史分析记录不受影响' : '把 JD 原文粘贴进来，后续分析将据此比对关键词',
@@ -274,84 +314,94 @@
                <button class="btn btn-primary" type="button" data-act="save"><span data-icon="check"></span>保存岗位</button>`
     });
 
+    // 缓存弹窗内的各输入节点，避免在事件回调中反复查询 DOM
     const titleInput = m.body.querySelector('#jmTitle');
     const companyInput = m.body.querySelector('#jmCompany');
     const jdInput = m.body.querySelector('#jmJd');
     const kwInput = m.body.querySelector('#jmKw');
     const preview = m.body.querySelector('#jmKwPreview');
     const saveBtn = m.el.querySelector('[data-act="save"]');
+    // 统一控制某个字段的错误样式：bad 为 true 时给外层 .field 加上 invalid
     const setInvalid = (sel, bad) => m.body.querySelector(sel).classList.toggle('invalid', bad);
 
-    paintKeywordPreview(preview, kwInput);
-    kwInput.addEventListener('input', () => paintKeywordPreview(preview, kwInput));
-    m.el.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
+    paintKeywordPreview(preview, kwInput); // 打开时先按已有值渲染一次预览
+    kwInput.addEventListener('input', () => paintKeywordPreview(preview, kwInput)); // 输入即刷新预览
+    m.el.querySelector('[data-act="cancel"]').addEventListener('click', m.close); // 取消直接关闭
 
+    // 保存：先做前端校验，再提交；提交期间禁用按钮防重复点击
     saveBtn.addEventListener('click', async () => {
       const title = titleInput.value.trim();
       const company = companyInput.value.trim();
       const jd = jdInput.value.trim();
-      const keywords = parseKeywords(kwInput.value);
-      const badTitle = !title;
-      const badCompany = !company;
-      const badJd = jd.length < 10;
+      const keywords = parseKeywords(kwInput.value); // 关键词允许为空，由后端再兜底解析
+      const badTitle = !title; // 岗位名称必填
+      const badCompany = !company; // 公司名称必填
+      const badJd = jd.length < 10; // JD 至少 10 字，太短无法提取有效关键词
       setInvalid('#jmTitleField', badTitle);
       setInvalid('#jmCompanyField', badCompany);
       setInvalid('#jmJdField', badJd);
       if (badTitle || badCompany || badJd) {
+        // 聚焦到第一个出错的字段，减少用户寻找成本
         if (badTitle) titleInput.focus();
         else if (badCompany) companyInput.focus();
         else jdInput.focus();
         return;
       }
 
-      const oldHTML = saveBtn.innerHTML;
+      const oldHTML = saveBtn.innerHTML; // 备份按钮原始内容，失败时还原
       saveBtn.disabled = true;
       saveBtn.innerHTML = '<span class="spinner spinner--light"></span> 保存中';
       const payload = { title, company, jd, keywords };
-      if (editingId) payload.id = editingId;
+      if (editingId) payload.id = editingId; // 带 id 即为更新，不带即为新建
       const res = await Api.Job.save(payload);
       if (res.code !== 0) {
+        // 保存失败：恢复按钮可用状态并提示原因，弹窗保持打开以便修改
         saveBtn.disabled = false;
         saveBtn.innerHTML = oldHTML;
         App.toast(res.message, 'error');
         return;
       }
-      const isEdit = !!editingId;
+      const isEdit = !!editingId; // 先记录操作类型，因为 m.close() 后 editingId 语义已无意义
       m.close();
       App.toast(isEdit ? '岗位已更新' : '岗位已创建', 'success');
-      loadJobs();
+      loadJobs(); // 重新拉取列表，保证排序与计数同步
     });
   }
 
+  // 「新建岗位」按钮：以 null 打开弹窗，走新建分支
   newJobBtn.addEventListener('click', () => openJobModal(null));
 
+  // 表格内的按钮采用事件委托，兼容每次重渲染后的新节点
   jobsBody.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-act]');
+    const el = e.target.closest('[data-act]'); // 找到带动作标记的最近祖先
     if (!el) return;
     const act = el.dataset.act;
     if (act === 'edit') {
-      const job = jobs.find((j) => j.id === el.dataset.id);
+      const job = jobs.find((j) => j.id === el.dataset.id); // 从已加载数据中取原始对象回填
       if (job) openJobModal(job);
     } else if (act === 'retry') {
-      loadJobs();
+      loadJobs(); // 错误态重试
     } else if (act === 'clear') {
-      searchInput.value = '';
+      searchInput.value = ''; // 清空搜索词后重新加载，回到全量列表
       loadJobs();
     } else if (act === 'new') {
-      openJobModal(null);
+      openJobModal(null); // 空态里的「新建岗位」
     }
   });
 
+  // 搜索输入防抖：停止输入 250ms 后才发请求，避免逐字符请求后端
   searchInput.addEventListener('input', () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(loadJobs, 250);
   });
 
+  // 切换排序所依据的简历：更新状态后立即重载
   matchResumeSelect.addEventListener('change', () => {
     matchResumeId = matchResumeSelect.value;
     loadJobs();
   });
 
+  // 首屏启动：先取简历选项（可能改写 matchResumeId），再加载岗位列表
   (async () => {
     await loadResumeOptions();
     loadJobs();

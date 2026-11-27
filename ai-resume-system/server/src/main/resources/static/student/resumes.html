@@ -5,31 +5,41 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>我的简历 · 简历工坊</title>
 <link rel="stylesheet" href="../styles.css">
+<!-- 本页专用样式：简历卡片网格、标题悬浮态、标签行、两行截断的简介、底部操作按钮组 -->
 <style>
+  /* 卡片网格：按最小 300px 自适应列数，宽屏一行多份、窄屏自动换行 */
   .resume-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  /* 简历标题：块级独占一行，使用正文墨色 */
   .resume-title { display: block; color: var(--ink); }
+  /* 悬浮时标题转为深绿，提示可点击编辑 */
   .resume-title:hover { color: var(--pine-700); }
+  /* 标签行：求职意向标签与版本号标签横向排布 */
   .resume-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  /* 简介摘要：固定两行截断，保证不同卡片高度一致 */
   .resume-summary {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    font-size: 12.5px;
-    line-height: 1.65;
-    color: var(--ink-sub);
-    min-height: 41px;
+    display: -webkit-box; /* 启用弹性盒以实现多行截断 */
+    -webkit-line-clamp: 2; /* 最多显示 2 行 */
+    -webkit-box-orient: vertical; /* 垂直方向排列，配合 clamp 生效 */
+    overflow: hidden; /* 超出部分裁剪 */
+    font-size: 12.5px; /* 次要信息用小字号 */
+    line-height: 1.65; /* 行高略大，避免截断处过于拥挤 */
+    color: var(--ink-sub); /* 次级墨色，弱化视觉权重 */
+    min-height: 41px; /* 预留两行高度，简介为空时卡片也不塌陷 */
   }
+  /* 底部操作区：按钮横向排列，放不下自动换行 */
   .resume-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 </style>
 </head>
+<!-- data-page 供 app.js 高亮「我的简历」导航项 -->
 <body data-page="resumes">
+<!-- ==================== 左侧固定导航（学生端） ==================== -->
 <aside class="app-nav">
   <div class="brand">
     <div class="brand-mark">简</div>
     <div class="brand-text"><strong>简历工坊</strong><span>AI RESUME STUDIO</span></div>
   </div>
   <div class="nav-group-label">学生工作区</div>
+  <!-- 导航项：data-nav 与 body 的 data-page 对应，data-icon 为图标名 -->
   <nav class="nav-list" aria-label="学生端导航">
     <a class="nav-item" data-nav="dashboard" href="dashboard.html"><span class="nav-ic" data-icon="layout-dashboard"></span><span>工作台</span></a>
     <a class="nav-item" data-nav="resumes" href="resumes.html"><span class="nav-ic" data-icon="file-text"></span><span>我的简历</span></a>
@@ -40,6 +50,7 @@
     <a class="nav-item" data-nav="compare" href="compare.html"><span class="nav-ic" data-icon="target"></span><span>简历对比</span></a>
     <a class="nav-item" data-nav="api-console" href="api-console.html"><span class="nav-ic" data-icon="server"></span><span>API 控制台</span></a>
   </nav>
+  <!-- 底部：数据存放提示 + 当前用户卡片（内容由 app.js 填充） -->
   <div class="nav-foot">
     <div class="nav-tip"><span data-icon="shield"></span><span>数据保存在本机服务与数据库</span></div>
     <div class="user-card">
@@ -49,8 +60,10 @@
     </div>
   </div>
 </aside>
+<!-- ==================== 右侧主内容区 ==================== -->
 <main class="app-content">
   <div class="content-wrap">
+    <!-- 页头：面包屑 + 标题 + 说明 + 右上角「新建简历」入口 -->
     <div class="page-head reveal" style="--d:0">
       <div>
         <div class="breadcrumb"><span>学生工作区</span><span data-icon="chevron-right"></span><span>我的简历</span></div>
@@ -62,6 +75,7 @@
       </div>
     </div>
 
+    <!-- 工具栏：搜索框 + 选中计数 + 批量删除（无选中时为 disabled）+ 总数 -->
     <div class="toolbar reveal" style="--d:1">
       <div class="search-box">
         <span data-icon="search"></span>
@@ -73,6 +87,7 @@
       <span class="small faint" id="resumeCount">共 — 份</span>
     </div>
 
+    <!-- 简历卡片容器：首屏先放 3 张骨架卡占位，数据到达后整体替换 -->
     <div class="grid resume-grid" id="resumeGrid">
       <div class="card">
         <div class="card-body">
@@ -104,46 +119,53 @@
     </div>
   </div>
 </main>
+<!-- 接口层与通用 UI 层 -->
 <script src="../api.js"></script>
 <script src="../app.js"></script>
 <script>
+  // 初始化外壳：校验登录态、填充用户信息、渲染图标与导航选中态
   App.init({ role: 'student', page: 'resumes' });
+  // 页面逻辑用 IIFE 隔离作用域
   (function () {
-    const me = App.Auth.current();
-    if (!me || me.role !== 'student') return;
+    const me = App.Auth.current(); // 读取本地缓存的当前登录用户
+    if (!me || me.role !== 'student') return; // 非学生身份直接不执行，避免管理端误入
 
-    const searchInput = document.getElementById('resumeSearch');
-    const grid = document.getElementById('resumeGrid');
-    const countEl = document.getElementById('resumeCount');
-    let debounceTimer = null;
-    let requestSeq = 0;
+    const searchInput = document.getElementById('resumeSearch'); // 搜索输入框
+    const grid = document.getElementById('resumeGrid'); // 卡片容器，所有状态都渲染到这里
+    const countEl = document.getElementById('resumeCount'); // 「共 N 份」计数
+    let debounceTimer = null; // 搜索防抖定时器
+    let requestSeq = 0; // 请求序号，用于丢弃过期响应
 
-    const selected = new Set();
-    const selCountEl = document.getElementById('selCount');
-    const batchBtn = document.getElementById('batchDeleteBtn');
+    const selected = new Set(); // 勾选的简历 id 集合，用于批量删除
+    const selCountEl = document.getElementById('selCount'); // 选中数量提示
+    const batchBtn = document.getElementById('batchDeleteBtn'); // 批量删除按钮
 
+    // 同步选中态到界面：有选中才显示计数并启用批量删除
     function updateSelBar() {
       selCountEl.textContent = selected.size ? `已选 ${selected.size} 份` : '';
       batchBtn.disabled = selected.size === 0;
     }
 
     /** 导出内容由前端生成 Blob 下载，避免为下载单独开一条免鉴权通道 */
+    // 在浏览器本地把文本内容变成文件下载，避免后端暴露无鉴权下载接口
     function downloadText(fileName, content, format) {
+      // 按格式选择 MIME：txt 用纯文本，其余按 Markdown，均声明 utf-8 防止中文乱码
       const type = format === 'txt' ? 'text/plain;charset=utf-8' : 'text/markdown;charset=utf-8';
       const blob = new Blob([content], { type });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
+      const url = URL.createObjectURL(blob); // 生成临时对象 URL
+      const a = document.createElement('a'); // 借助隐藏 <a download> 触发下载
       a.href = url;
-      a.download = fileName || 'resume.md';
-      document.body.appendChild(a);
+      a.download = fileName || 'resume.md'; // 文件名兜底
+      document.body.appendChild(a); // 必须入文档才能在某些浏览器触发点击
       a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      a.remove(); // 用完立即移除，避免污染 DOM
+      setTimeout(() => URL.revokeObjectURL(url), 1000); // 延迟释放内存，防止下载被中断
     }
 
+    // 导出单份简历：先向后端要内容，再走本地下载
     async function doExport(id) {
       App.toast('正在生成导出文件…', 'info');
-      const res = await Api.Resume.exportFile(id, 'md');
+      const res = await Api.Resume.exportFile(id, 'md'); // 固定导出 Markdown
       if (res.code !== 0) {
         App.toast(res.message || '导出失败，请稍后重试', 'error');
         return;
@@ -151,16 +173,19 @@
       downloadText(res.data.fileName, res.data.content, res.data.format);
     }
 
+    // 删除简历：支持单份（带名称）与批量（不带名称）；先二次确认再调用接口
     async function doDelete(ids, label) {
       const go = await App.confirm({
         title: '删除简历？',
+        // 单份删除时点明具体名称，批量删除时说明数量，并提示会连带删除版本与分析记录
         text: label
           ? `将删除「${label}」及其版本记录，关联的分析记录也会一并清除，且无法恢复。`
           : `将删除选中的 ${ids.length} 份简历及其版本与分析记录，且无法恢复。`,
         okText: '删除',
         danger: true
       });
-      if (!go) return;
+      if (!go) return; // 用户取消
+      // 多于一份走批量接口，否则走单条接口
       const res = ids.length > 1
         ? await Api.Resume.removeMany(ids)
         : await Api.Resume.remove(ids[0]);
@@ -169,12 +194,14 @@
         return;
       }
       const d = res.data || {};
+      // 提示实际删除数量，若连带删除了分析记录也一并告知
       App.toast(`已删除 ${d.deleted || 0} 份简历${d.deletedTasks ? `、${d.deletedTasks} 条分析记录` : ''}`, 'success');
-      selected.clear();
+      selected.clear(); // 清空选中集合，避免残留已删除的 id
       updateSelBar();
-      load(searchInput.value.trim());
+      load(searchInput.value.trim()); // 保持当前搜索条件重新加载
     }
 
+    // 生成骨架卡 HTML（3 张），结构与真实卡片近似，减少加载完成的视觉跳变
     function skeletonHtml() {
       return Array.from({ length: 3 }).map(() => `
         <div class="card">
@@ -188,13 +215,17 @@
         </div>`).join('');
     }
 
+    // 展示骨架屏并把计数重置为未知
     function showSkeleton() {
       grid.innerHTML = skeletonHtml();
       countEl.textContent = '共 — 份';
     }
 
+    // 生成单份简历卡片；index 用作入场动画的延迟序号
     function resumeCard(r, index) {
+      // 完整度夹取到 0–100，防止后端异常值把进度条撑破
       const pct = Math.max(0, Math.min(100, Number(r.completeness) || 0));
+      // 简介为空时给占位文案，保持卡片高度稳定
       const summary = r.summary && r.summary.trim() ? r.summary : '尚未填写个人简介。';
       return `<article class="card reveal" style="--d:${index}">
         <div class="card-head">
@@ -230,6 +261,7 @@
       </article>`;
     }
 
+    // 空态：一份简历都没有时，引导用户去新建
     function renderEmpty() {
       countEl.textContent = '共 0 份';
       grid.innerHTML = `
@@ -242,6 +274,7 @@
       App.renderIcons(grid);
     }
 
+    // 搜索空态：有搜索词但无结果，提供「清空搜索」快捷操作
     function renderSearchEmpty(q) {
       countEl.textContent = '共 0 份';
       grid.innerHTML = `
@@ -254,6 +287,7 @@
       App.renderIcons(grid);
     }
 
+    // 错误态：展示后端消息并提供重试按钮
     function renderError(message) {
       countEl.textContent = '共 — 份';
       grid.innerHTML = `
@@ -266,24 +300,26 @@
       App.renderIcons(grid);
     }
 
+    // 统一渲染入口：根据有无数据、有无搜索词分流到不同状态
     function render(rows, q) {
       if (!rows.length) {
-        if (q) renderSearchEmpty(q); else renderEmpty();
+        if (q) renderSearchEmpty(q); else renderEmpty(); // 有搜索词才算「搜不到」，否则是「还没有」
         return;
       }
       countEl.textContent = `共 ${rows.length} 份`;
       grid.innerHTML = rows.map((r, i) => resumeCard(r, i)).join('');
-      App.renderIcons(grid);
+      App.renderIcons(grid); // 把 data-icon 占位替换为 SVG
     }
 
+    // 加载简历列表（支持搜索词）
     async function load(q) {
-      const seq = ++requestSeq;
-      selected.clear();
+      const seq = ++requestSeq; // 记录本次请求序号
+      selected.clear(); // 列表即将重建，先清空选中态
       updateSelBar();
       showSkeleton();
       try {
         const res = await Api.Resume.list({ q });
-        if (seq !== requestSeq) return;
+        if (seq !== requestSeq) return; // 期间有新请求，丢弃本次结果
         if (res.code !== 0) {
           App.toast(res.message || '简历加载失败', 'error');
           renderError(res.message);
@@ -291,24 +327,26 @@
         }
         render(res.data, q);
       } catch (err) {
-        if (seq !== requestSeq) return;
+        if (seq !== requestSeq) return; // 异常同样要判断是否已过期
         App.toast('简历加载失败，请重试', 'error');
         renderError('请检查浏览器存储后重试');
       }
     }
 
+    // 搜索防抖：停止输入 250ms 后才请求，避免逐字符打接口
     searchInput.addEventListener('input', () => {
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => load(searchInput.value.trim()), 250);
     });
 
+    // 卡片区域内所有按钮走事件委托：重试 / 清空搜索 / 导出 / 删除
     grid.addEventListener('click', (e) => {
       if (e.target.closest('[data-retry]')) {
         load(searchInput.value.trim());
         return;
       }
       if (e.target.closest('[data-clear]')) {
-        clearTimeout(debounceTimer);
+        clearTimeout(debounceTimer); // 先取消可能待触发的防抖请求，避免用旧词再查一次
         searchInput.value = '';
         searchInput.focus();
         load('');
@@ -321,10 +359,12 @@
       }
       const delBtn = e.target.closest('[data-del]');
       if (delBtn) {
+        // 单份删除：传入 id 数组和名称，让确认文案能指明具体哪一份
         doDelete([decodeURIComponent(delBtn.dataset.del)], delBtn.dataset.name);
       }
     });
 
+    // 勾选框变化：维护 selected 集合并刷新工具栏
     grid.addEventListener('change', (e) => {
       const cb = e.target.closest('[data-check]');
       if (!cb) return;
@@ -333,12 +373,13 @@
       updateSelBar();
     });
 
+    // 批量删除：把集合转成数组交给统一的删除流程
     batchBtn.addEventListener('click', () => {
       if (!selected.size) return;
       doDelete(Array.from(selected));
     });
 
-    load('');
+    load(''); // 首屏加载全量列表
   })();
 </script>
 </body>

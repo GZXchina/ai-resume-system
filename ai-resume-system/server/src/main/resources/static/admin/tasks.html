@@ -5,11 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>任务监管 · 简历工坊</title>
 <link rel="stylesheet" href="../styles.css">
+<!-- 本页专用样式：列较多的宽表，设置最小宽度以便横向滚动而不是挤压列 -->
 <style>
   .tbl--wide { min-width: 1080px; }
 </style>
 </head>
+<!-- data-page 供 app.js 高亮「任务监管」导航项 -->
 <body data-page="tasks">
+<!-- ==================== 左侧固定导航（管理端） ==================== -->
 <aside class="app-nav app-nav--admin">
   <div class="brand">
     <div class="brand-mark">简</div>
@@ -30,6 +33,7 @@
     </div>
   </div>
 </aside>
+<!-- ==================== 右侧主内容区 ==================== -->
 <main class="app-content">
   <div class="content-wrap">
     <div class="page-head">
@@ -43,11 +47,13 @@
       </div>
     </div>
 
+    <!-- 隐私限制说明：引用需求编号，明确管理员可见范围 -->
     <div class="banner banner--warn reveal" style="margin-bottom:18px">
       <span data-icon="alert-triangle"></span>
       <div><strong>隐私限制：</strong>本页仅展示任务元信息，管理员不可查看简历正文与建议全文（需求 BR-ADMIN-01）。</div>
     </div>
 
+    <!-- 工具栏：状态分段筛选（左）+ 关键词搜索（右，靠 margin-left:auto 推到行尾） -->
     <div class="toolbar">
       <div class="segmented" id="taskSeg" role="group" aria-label="任务状态筛选">
         <button type="button" class="active" data-status="">全部</button>
@@ -81,6 +87,7 @@
           <tbody id="tasksTbody"></tbody>
         </table>
       </div>
+      <!-- 分页：后端按状态过滤、前端按关键词过滤，翻页只重渲染不重新请求 -->
       <div class="card-foot row-between wrap">
         <span class="small faint" id="pagerInfo">第 1 / 1 页 · 共 0 条</span>
         <div class="row">
@@ -94,22 +101,26 @@
 <script src="../api.js"></script>
 <script src="../app.js"></script>
 <script>
+// 初始化外壳：校验管理员身份、渲染导航与用户信息
 App.init({ role:'admin', page:'tasks' });
 
+// 页面逻辑 IIFE，隔离作用域
 (function () {
-  const $ = App.qs;
-  const tbody = $('#tasksTbody');
-  const search = $('#taskSearch');
-  const seg = $('#taskSeg');
-  const prevBtn = $('#prevBtn');
-  const nextBtn = $('#nextBtn');
-  const pagerInfo = $('#pagerInfo');
-  const refreshBtn = $('#refreshBtn');
+  const $ = App.qs; // 简写选择器
+  const tbody = $('#tasksTbody'); // 表格主体
+  const search = $('#taskSearch'); // 搜索框
+  const seg = $('#taskSeg'); // 状态分段控件
+  const prevBtn = $('#prevBtn'); // 上一页
+  const nextBtn = $('#nextBtn'); // 下一页
+  const pagerInfo = $('#pagerInfo'); // 页码信息
+  const refreshBtn = $('#refreshBtn'); // 刷新按钮
 
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 10; // 每页条数
+  // 页面状态：状态筛选、搜索词、当前页、过滤后数据、原始全量数据、加载中标记
   const state = { status: '', q: '', page: 1, rows: [], all: [], loading: false };
-  let seq = 0;
+  let seq = 0; // 请求序号，丢弃过期响应
 
+  // 空态块：图标 + 标题 + 说明
   function emptyBlock(icon, title, text) {
     return `<div class="empty">
       <div class="empty-icon" data-icon="${icon}"></div>
@@ -118,6 +129,7 @@ App.init({ role:'admin', page:'tasks' });
     </div>`;
   }
 
+  // 错误块：附带「重新加载」按钮（data-retry 由 bindRetry 绑定）
   function errorBlock(message) {
     return `<div class="empty">
       <div class="empty-icon" data-icon="alert-triangle"></div>
@@ -127,21 +139,25 @@ App.init({ role:'admin', page:'tasks' });
     </div>`;
   }
 
+  // 给错误块里的重试按钮绑定回调
   function bindRetry(container, fn) {
     const btn = container.querySelector('[data-retry]');
     if (btn) btn.addEventListener('click', fn);
   }
 
+  // 表格骨架屏：6 行，每行按 10 列铺满灰条
   function skTable() {
     const cells = '<td><div class="sk sk-line" style="width:74%;margin-bottom:0"></div></td>';
     tbody.innerHTML = Array.from({ length: 6 }, () => `<tr>${cells.repeat(10)}</tr>`).join('');
   }
 
+  // 耗时文案：有值显示秒数，分析中显示「进行中」，否则占位
   function durationText(t) {
     if (t.duration) return `${t.duration} 秒`;
     return t.status === 'analyzing' ? '进行中' : '—';
   }
 
+  // 更新分页控件：页码越界时回退，按边界禁用按钮
   function renderPager() {
     const pages = Math.max(1, Math.ceil(state.rows.length / PAGE_SIZE));
     if (state.page > pages) state.page = pages;
@@ -150,6 +166,7 @@ App.init({ role:'admin', page:'tasks' });
     nextBtn.disabled = state.loading || state.page >= pages;
   }
 
+  // 渲染当前页表格行
   function renderTable() {
     if (!state.rows.length) {
       tbody.innerHTML = `<tr><td colspan="10">${emptyBlock('activity', '没有符合条件的分析任务', '调整状态筛选或更换搜索关键词试试')}</td></tr>`;
@@ -173,13 +190,16 @@ App.init({ role:'admin', page:'tasks' });
     App.renderIcons(tbody);
   }
 
+  // 分页与表格一起刷新
   function renderAll() {
     renderPager();
     renderTable();
   }
 
+  // 按关键词做前端过滤；resetPage 为 true 时回到第一页
   function applyFilter(resetPage) {
     const key = state.q.trim().toLowerCase();
+    // 无关键词直接用全量；有关键词则在简历名、岗位、学生名、任务号、学生 id 上做包含匹配
     state.rows = !key ? state.all.slice() : state.all.filter((t) => {
       return (t.resumeName || '').toLowerCase().includes(key)
         || (t.jobTitle || '').toLowerCase().includes(key)
@@ -191,8 +211,9 @@ App.init({ role:'admin', page:'tasks' });
     renderAll();
   }
 
+  // 加载任务列表：状态筛选交给后端，关键词过滤在前端做
   async function load(showToast) {
-    const my = ++seq;
+    const my = ++seq; // 本次请求序号
     state.loading = true;
     refreshBtn.disabled = true;
     refreshBtn.innerHTML = '<span class="spinner"></span>刷新中';
@@ -202,7 +223,7 @@ App.init({ role:'admin', page:'tasks' });
     nextBtn.disabled = true;
 
     const res = await Api.Admin.tasks({ status: state.status });
-    if (my !== seq) return;
+    if (my !== seq) return; // 已有更新的请求，丢弃本次结果
 
     state.loading = false;
     refreshBtn.disabled = false;
@@ -221,14 +242,17 @@ App.init({ role:'admin', page:'tasks' });
     }
 
     state.all = res.data;
-    applyFilter(true);
+    applyFilter(true); // 拿到新数据后重新应用关键词过滤
     if (showToast) App.toast('任务列表已刷新', 'success');
   }
 
+  // 打开任务详情弹窗：只展示元信息，不含简历正文
   function openDetail(id) {
+    // 优先从全量数据中找，找不到再退回当前过滤结果
     const t = state.all.find((x) => x.id === id) || state.rows.find((x) => x.id === id);
     if (!t) return;
 
+    // 键值对数组：顺序即展示顺序
     const rows = [
       ['任务号', `<span class="mono">${App.esc(t.id)}</span>`],
       ['学生', App.esc(t.userName)],
@@ -240,6 +264,7 @@ App.init({ role:'admin', page:'tasks' });
       ['耗时', durationText(t)],
       ['创建时间', App.esc(t.createdAt)]
     ];
+    // 失败任务额外展示失败原因，便于管理员判断是否为配置问题
     if (t.status === 'failed' && t.reason) rows.push(['失败原因', App.esc(t.reason)]);
 
     const m = App.modal({
@@ -255,6 +280,7 @@ App.init({ role:'admin', page:'tasks' });
     m.el.querySelector('[data-close]').addEventListener('click', m.close);
   }
 
+  // 状态筛选：点击当前已选项则忽略；否则切换高亮并重新请求
   seg.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-status]');
     if (!btn || btn.classList.contains('active')) return;
@@ -264,23 +290,27 @@ App.init({ role:'admin', page:'tasks' });
     load(false);
   });
 
+  // 搜索：直接在前端过滤，不需要防抖请求
   search.addEventListener('input', () => {
     state.q = search.value;
     applyFilter(true);
   });
 
+  // 表格操作委托：打开详情
   tbody.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act="detail"]');
     if (!btn) return;
     openDetail(btn.dataset.id);
   });
 
+  // 上一页：纯前端翻页
   prevBtn.addEventListener('click', () => {
     if (state.loading || state.page <= 1) return;
     state.page -= 1;
     renderAll();
   });
 
+  // 下一页：同样只改页码后重渲染
   nextBtn.addEventListener('click', () => {
     const pages = Math.max(1, Math.ceil(state.rows.length / PAGE_SIZE));
     if (state.loading || state.page >= pages) return;
@@ -290,7 +320,7 @@ App.init({ role:'admin', page:'tasks' });
 
   refreshBtn.addEventListener('click', () => load(true));
 
-  load(false);
+  load(false); // 首屏加载
 })();
 </script>
 </body>

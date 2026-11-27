@@ -1,46 +1,76 @@
+# 服务端口：本地开发固定 8080，端到端脚本与文档示例都按此地址访问
 server:
+  # 监听端口；被占用时启动会失败，可用启动脚本自动清理
   port: 8080
 
+# Spring 基础配置
 spring:
+  # 应用名，出现在日志与 actuator 标识中
   application:
+    # 应用名：ai-resume-server
     name: ai-resume-server
+  # 数据源：URL 中显式指定编码与时区，避免中文乱码与时间偏移
   datasource:
+    # 连接串：useUnicode + characterEncoding 保证中文正常，useSSL=false 适配本机 MySQL 5.5
     url: ${DB_URL:jdbc:mysql://localhost:3306/ai_resume?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai}
     # 数据库账号口令一律通过环境变量注入，仓库内不保存明文。
     # 本地开发可写入 server/config/application.yml（已被 .gitignore 忽略）。
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:}
+    # 驱动类：MySQL 5.5 只能用 5.1.x 驱动，因此这里固定旧版驱动名
     driver-class-name: com.mysql.jdbc.Driver
+  # Web 层配置
   web:
+    # 静态资源（前端页面）相关
     resources:
+      # 缓存控制
       cache:
+        # 缓存策略
         cachecontrol:
+          # 不缓存静态资源，改完前端刷新即生效，方便调试
           max-age: 0
+  # Servlet 容器配置
   servlet:
+    # 请求/响应编码
     encoding:
+      # 统一 UTF-8，避免表单与 JSON 中文乱码
       charset: UTF-8
+      # 开启编码过滤
       enabled: true
+      # 强制请求与响应都使用上面的字符集，覆盖客户端声明
       force: true
+    # 文件上传限制
     multipart:
       # 简历文件导入（FR-RESUME-04）：业务层限制 5MB，容器层留 1MB 余量
       max-file-size: 6MB
+      # 整个请求（含表单其他字段）上限 8MB
       max-request-size: 8MB
 
 # 登录凭证：v1.7 起持久化到 auth_token 表，服务重启后仍有效（滑动过期，单位小时）
 auth:
+  # 令牌有效期（小时）：默认 12，可用环境变量 AUTH_TOKEN_TTL_HOURS 覆盖
   token-ttl-hours: ${AUTH_TOKEN_TTL_HOURS:12}
 
 # AI 服务配置：默认关闭（enabled=false）时自动走规则模式降级（BR-ANALYSIS-04）。
 # 接入真实大模型时：enabled=true，填写 endpoint/api-key/model（OpenAI 兼容接口，如 DeepSeek）。
 # 密钥只允许通过环境变量 AI_API_KEY 注入，不写入代码仓库。
 ai:
+  # 是否启用 AI：默认 false，此时分析全部走本地规则引擎
   enabled: ${AI_ENABLED:false}
+  # 接口地址：需为 OpenAI 兼容的 /v1 路径
   endpoint: ${AI_ENDPOINT:https://api.deepseek.com/v1}
+  # 密钥：默认空，必须由环境变量注入
   api-key: ${AI_API_KEY:}
+  # 默认模型：管理端未覆盖时使用
   model: ${AI_MODEL:deepseek-chat}
+  # 单次调用超时（秒）：超过后判失败或降级
   timeout-seconds: 30
   # 扫描件 OCR（v1.7）：需网关支持多模态图片输入，默认使用 DeepSeek-V4.1-Flash
+  # OCR 总开关：关闭后上传扫描件会明确提示「识别已关闭」
   ocr-enabled: ${AI_OCR_ENABLED:true}
+  # 视觉模型：与分析模型分开配置，切换分析模型不影响识别
   ocr-model: ${AI_OCR_MODEL:global:deepseek-v4.1-flash}
+  # 单个 PDF 最多识别的页数，超出部分截断并提示
   ocr-max-pages: ${AI_OCR_MAX_PAGES:3}
+  # 渲染 DPI：越高越清晰但越慢、越费 token
   ocr-dpi: ${AI_OCR_DPI:150}

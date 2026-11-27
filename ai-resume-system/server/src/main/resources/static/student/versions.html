@@ -5,16 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>版本管理 · 简历工坊</title>
 <link rel="stylesheet" href="../styles.css">
+<!-- 本页专用样式：简历下拉宽度、右侧栏吸顶、版本号大字、时间线主体伸缩、差异块间距 -->
 <style>
+  /* 简历选择器固定宽度，窄屏时不超出父容器 */
   .resume-select { width: 280px; max-width: 100%; }
+  /* 右侧对比栏吸顶 */
   .sidebar-sticky { position: sticky; top: 22px; }
+  /* 版本号：大号展示字体 + 主题绿，作为时间线的视觉锚点 */
   .version-no { font-family: var(--font-display); font-size: 20px; font-weight: 700; line-height: 1; color: var(--pine-700); }
+  /* 时间线右侧内容占满剩余宽度，并允许内部文本正常收缩换行 */
   .timeline-main { flex: 1; min-width: 0; }
+  /* 相邻差异块之间留出间距 */
   .diff-block + .diff-block { margin-top: 20px; }
+  /* 窄屏取消吸顶 */
   @media (max-width: 1100px) { .sidebar-sticky { position: static; } }
 </style>
 </head>
+<!-- data-page 供 app.js 高亮「版本管理」导航项 -->
 <body data-page="versions">
+<!-- ==================== 左侧固定导航（学生端） ==================== -->
 <aside class="app-nav">
   <div class="brand">
     <div class="brand-mark">简</div>
@@ -40,6 +49,7 @@
     </div>
   </div>
 </aside>
+<!-- ==================== 右侧主内容区 ==================== -->
 <main class="app-content">
   <div class="content-wrap">
     <div class="breadcrumb reveal">
@@ -48,6 +58,7 @@
       <span>版本管理</span>
     </div>
 
+    <!-- 页头：标题说明 + 前往分析入口 -->
     <div class="page-head reveal" style="--d:1">
       <div>
         <h1 class="page-title">版本管理</h1>
@@ -58,14 +69,17 @@
       </div>
     </div>
 
+    <!-- 工具栏：简历选择器（加载完成后启用）+ 版本概况文案 -->
     <div class="toolbar reveal" style="--d:2">
       <span class="small faint">简历</span>
       <select class="select resume-select" id="resumeSelect" aria-label="选择简历" disabled></select>
       <span class="small faint" id="versionMeta">—</span>
     </div>
 
+    <!-- 无简历/加载失败时的整块空态容器，与下方主体互斥显示 -->
     <div id="noResume" class="hidden"></div>
 
+    <!-- 主体：左侧版本时间线，右侧版本对比 -->
     <div class="grid grid-sidebar hidden" id="versionsGrid">
       <div class="card reveal" style="--d:3">
         <div class="card-head">
@@ -79,6 +93,7 @@
       </div>
 
       <div class="stack sidebar-sticky">
+        <!-- ---------- 版本对比选择：A 为旧、B 为新 ---------- -->
         <div class="card reveal" style="--d:4">
           <div class="card-head">
             <div>
@@ -101,6 +116,7 @@
           </div>
         </div>
 
+        <!-- ---------- 差异明细：初始为空态，对比后替换为各模块差异块 ---------- -->
         <div class="card reveal" style="--d:5">
           <div class="card-head">
             <div>
@@ -123,34 +139,39 @@
 <script src="../api.js"></script>
 <script src="../app.js"></script>
 <script>
+  // 初始化外壳：校验登录态、渲染导航与图标
   App.init({ role: 'student', page: 'versions' });
 
+// 页面逻辑 IIFE，隔离作用域
 (function () {
-  const $ = App.qs;
-  const resumeSelect = $('#resumeSelect');
-  const versionMeta = $('#versionMeta');
-  const versionCountTag = $('#versionCountTag');
-  const timelineBody = $('#timelineBody');
-  const compareBtn = $('#compareBtn');
-  const cmpA = $('#cmpA');
-  const cmpB = $('#cmpB');
-  const compareResult = $('#compareResult');
-  const noResume = $('#noResume');
-  const versionsGrid = $('#versionsGrid');
+  const $ = App.qs; // 简写选择器
+  const resumeSelect = $('#resumeSelect'); // 简历下拉
+  const versionMeta = $('#versionMeta'); // 版本概况文案
+  const versionCountTag = $('#versionCountTag'); // 版本数量标签
+  const timelineBody = $('#timelineBody'); // 时间线容器
+  const compareBtn = $('#compareBtn'); // 「开始对比」按钮
+  const cmpA = $('#cmpA'); // 版本 A 下拉
+  const cmpB = $('#cmpB'); // 版本 B 下拉
+  const compareResult = $('#compareResult'); // 差异明细容器
+  const noResume = $('#noResume'); // 整块空态容器
+  const versionsGrid = $('#versionsGrid'); // 主体容器
 
+  // 页面状态集中管理，便于渲染函数共享
   const state = {
-    resumes: [],
-    resumeId: null,
-    resume: null,
-    versions: [],
-    a: null,
-    b: null,
-    comparing: false,
-    loadSeq: 0
+    resumes: [], // 简历列表
+    resumeId: null, // 当前简历 id
+    resume: null, // 当前简历详情
+    versions: [], // 版本列表（按时间倒序）
+    a: null, // 对比基准版本号（旧）
+    b: null, // 对比目标版本号（新）
+    comparing: false, // 对比请求进行中
+    loadSeq: 0 // 加载序号，用于丢弃过期的版本列表响应
   };
 
+  // 按版本号从已加载列表中取版本对象
   const findVersion = (n) => state.versions.find((v) => v.version === Number(n)) || null;
 
+  // 「尚未选择版本」的空态模板
   function compareEmptyHTML() {
     return `
       <div class="empty">
@@ -160,11 +181,13 @@
       </div>`;
   }
 
+  // 把差异区恢复为未对比状态（选择变化时需要清掉旧结果，避免误读）
   function resetCompareResult() {
     compareResult.innerHTML = compareEmptyHTML();
     App.renderIcons(compareResult);
   }
 
+  // 整页空态：隐藏时间线与对比主体，只显示提示卡片
   function showNoResume(icon, title, text, actionHtml) {
     noResume.innerHTML = `
       <div class="card">
@@ -182,6 +205,7 @@
     App.renderIcons(noResume);
   }
 
+  // 时间线骨架屏：3 个占位条目
   function timelineSkeleton() {
     timelineBody.innerHTML = `
       <div class="timeline">
@@ -196,6 +220,7 @@
       </div>`;
   }
 
+  // 生成时间线 HTML：首条为当前版本，并标注哪些版本被选为 A / B
   function timelineHTML() {
     if (!state.versions.length) {
       return `
@@ -205,13 +230,13 @@
           <div class="empty-text">采纳分析建议后会生成第一个新版本。</div>
         </div>`;
     }
-    const latest = state.versions[0];
+    const latest = state.versions[0]; // 列表首位即最新版本
     return `
       <div class="timeline">
         ${state.versions.map((v) => {
-          const isLatest = latest && v.version === latest.version;
-          const isA = state.a !== null && Number(state.a) === v.version;
-          const isB = state.b !== null && Number(state.b) === v.version;
+          const isLatest = latest && v.version === latest.version; // 是否为当前版本
+          const isA = state.a !== null && Number(state.a) === v.version; // 是否被选为 A
+          const isB = state.b !== null && Number(state.b) === v.version; // 是否被选为 B
           return `
             <div class="timeline-item">
               <div class="timeline-dot done"></div>
@@ -237,15 +262,18 @@
       </div>`;
   }
 
+  // 渲染时间线并补渲图标
   function renderTimeline() {
     timelineBody.innerHTML = timelineHTML();
     App.renderIcons(timelineBody);
   }
 
+  // 对比按钮可用性：两个版本都选了且不在对比中才可点
   function updateCompareBtn() {
     compareBtn.disabled = state.comparing || !(state.a !== null && state.b !== null);
   }
 
+  // 同步两个下拉的选项与选中值（时间线上设定 A/B 后需要回填到这里）
   function syncSelects() {
     const options = state.versions
       .map((v) => `<option value="${v.version}">v${v.version} · ${App.esc(v.note)}</option>`)
@@ -254,12 +282,13 @@
     cmpB.innerHTML = `<option value="">请选择版本</option>${options}`;
     cmpA.value = state.a !== null ? String(state.a) : '';
     cmpB.value = state.b !== null ? String(state.b) : '';
-    cmpA.disabled = !state.versions.length;
+    cmpA.disabled = !state.versions.length; // 无版本时不可选
     cmpB.disabled = !state.versions.length;
     updateCompareBtn();
   }
 
   /* ---------------- 快照 ---------------- */
+  // 弹窗展示某版本的快照内容（简介、技能、项目）
   function openSnapshot(v) {
     const snap = v.snapshot || {};
     const skills = snap.skills || [];
@@ -294,6 +323,7 @@
   }
 
   /* ---------------- 对比渲染 ---------------- */
+  // 简介差异块：左右两列，相同则标「无变化」，不同则分别以删除/新增色标记
   function summaryBlock(a, b) {
     const at = a.snapshot.summary || '';
     const bt = b.snapshot.summary || '';
@@ -318,15 +348,18 @@
       </div>`;
   }
 
+  // 技能差异块：按集合差集算出新增与移除项，并给对应的标签染色
   function skillsBlock(a, b) {
     const av = a.snapshot.skills || [];
     const bv = b.snapshot.skills || [];
-    const added = bv.filter((s) => !av.includes(s));
-    const removed = av.filter((s) => !bv.includes(s));
+    const added = bv.filter((s) => !av.includes(s)); // B 有 A 没有 → 新增
+    const removed = av.filter((s) => !bv.includes(s)); // A 有 B 没有 → 移除
     const same = !added.length && !removed.length;
+    // A 列：被移除的技能加 chip--missing 并前置叉号
     const colA = av.length
       ? av.map((s) => `<span class="chip ${removed.includes(s) ? 'chip--missing' : ''}">${removed.includes(s) ? '<span data-icon="x"></span>' : ''}${App.esc(s)}</span>`).join('')
       : '<span class="small faint">无技能信息</span>';
+    // B 列：新增的技能加 chip--hit 并前置对勾
     const colB = bv.length
       ? bv.map((s) => `<span class="chip ${added.includes(s) ? 'chip--hit' : ''}">${added.includes(s) ? '<span data-icon="check"></span>' : ''}${App.esc(s)}</span>`).join('')
       : '<span class="small faint">无技能信息</span>';
@@ -353,13 +386,16 @@
       </div>`;
   }
 
+  // 项目差异块：以项目名称匹配，逐条比较描述是否一致
   function projectsBlock(a, b) {
     const ap = a.snapshot.projects || [];
     const bp = b.snapshot.projects || [];
+    // 数量不同即视为有差异；数量相同则逐条比对同名项目的描述
     const changed = ap.length !== bp.length || ap.some((p) => {
       const other = bp.find((x) => x.title === p.title);
       return !other || other.desc !== p.desc;
     });
+    // A 列：与 B 同名同描述的行标为相同，否则标为删除
     const aRows = ap.length
       ? ap.map((p) => {
           const other = bp.find((x) => x.title === p.title);
@@ -367,6 +403,7 @@
           return `<div class="diff-row ${same ? 'diff-same' : 'diff-del'}"><strong>${App.esc(p.title)}</strong><br>${App.esc(p.desc)}</div>`;
         }).join('')
       : '<div class="diff-row diff-same"><span class="small faint">无项目经历</span></div>';
+    // B 列同理，差异行标为新增
     const bRows = bp.length
       ? bp.map((p) => {
           const other = ap.find((x) => x.title === p.title);
@@ -388,14 +425,17 @@
       </div>`;
   }
 
+  // 把三个模块的差异块拼装后一次性写入
   function renderCompare(a, b) {
     compareResult.innerHTML = summaryBlock(a, b) + skillsBlock(a, b) + projectsBlock(a, b);
     App.renderIcons(compareResult);
   }
 
   /* ---------------- 数据加载 ---------------- */
+  // 加载当前简历的版本列表
   async function loadVersions() {
-    const my = ++state.loadSeq;
+    const my = ++state.loadSeq; // 记录本次加载序号
+    // 先把右侧对比区与标签重置为「加载中」状态
     versionsGrid.classList.remove('hidden');
     noResume.classList.add('hidden');
     state.a = null;
@@ -409,7 +449,7 @@
     resetCompareResult();
 
     const res = await Api.Resume.listVersions(state.resumeId);
-    if (my !== state.loadSeq) return;
+    if (my !== state.loadSeq) return; // 用户已切到别的简历，丢弃本次结果
     if (res.code !== 0) {
       versionMeta.textContent = '—';
       versionCountTag.textContent = '—';
@@ -433,6 +473,7 @@
       ? `${state.versions.length} 个版本 · 最近更新 ${latest.createdAt}`
       : '暂无版本记录';
 
+    // 默认对比组合：两个及以上版本时对比「上一版 → 最新版」；只有一个版本则只填 B
     if (state.versions.length >= 2) {
       state.a = state.versions[1].version;
       state.b = state.versions[0].version;
@@ -445,6 +486,7 @@
     syncSelects();
   }
 
+  // 首屏启动：先取简历列表，再加载所选简历的版本
   async function boot() {
     resumeSelect.disabled = true;
     resumeSelect.innerHTML = '<option value="">加载中…</option>';
@@ -460,6 +502,7 @@
     }
     state.resumes = res.data;
     if (!state.resumes.length) {
+      // 一份简历都没有：无法谈版本，直接给去创建的入口
       resumeSelect.innerHTML = '<option value="">暂无简历</option>';
       versionMeta.textContent = '—';
       showNoResume('file-text', '还没有简历', '先创建一份简历，采纳建议后即可沉淀版本',
@@ -467,10 +510,11 @@
       return;
     }
 
+    // 填充下拉：附带当前版本号，便于辨认
     resumeSelect.innerHTML = state.resumes
       .map((r) => `<option value="${r.id}">${App.esc(r.name)}（v${r.version || 1}）</option>`)
       .join('');
-    const param = App.param('resumeId');
+    const param = App.param('resumeId'); // 支持从其他页面带参直达某份简历
     state.resumeId = param && state.resumes.some((r) => r.id === param) ? param : state.resumes[0].id;
     resumeSelect.value = state.resumeId;
     resumeSelect.disabled = false;
@@ -479,8 +523,9 @@
   }
 
   /* ---------------- 对比 ---------------- */
+  // 执行版本对比：前端先做基本校验，再请求后端返回两个版本的快照
   async function runCompare() {
-    if (state.comparing) return;
+    if (state.comparing) return; // 防重复点击
     if (state.a === null || state.b === null) {
       App.toast('请选择版本 A 与版本 B', 'error');
       return;
@@ -492,6 +537,7 @@
     state.comparing = true;
     updateCompareBtn();
     compareBtn.innerHTML = '<span class="spinner spinner--light"></span> 对比中';
+    // 先给出加载反馈，避免请求期间界面无响应
     compareResult.innerHTML = `
       <div class="empty">
         <span class="spinner"></span>
@@ -499,7 +545,7 @@
       </div>`;
     const res = await Api.Version.compare(state.resumeId, state.a, state.b);
     state.comparing = false;
-    compareBtn.innerHTML = '<span data-icon="git-compare"></span>开始对比';
+    compareBtn.innerHTML = '<span data-icon="git-compare"></span>开始对比'; // 还原按钮文案
     App.renderIcons(compareBtn);
     updateCompareBtn();
     if (res.code !== 0) {
@@ -517,6 +563,7 @@
   }
 
   /* ---------------- 事件绑定 ---------------- */
+  // 切换简历：更新状态、把简历 id 写进地址栏（便于刷新保持），再重新加载版本
   resumeSelect.addEventListener('change', () => {
     state.resumeId = resumeSelect.value;
     try {
@@ -527,6 +574,7 @@
     loadVersions();
   });
 
+  // 选择版本 A：更新状态、重绘时间线高亮、刷新按钮并清空旧对比结果
   cmpA.addEventListener('change', () => {
     state.a = cmpA.value ? Number(cmpA.value) : null;
     renderTimeline();
@@ -534,6 +582,7 @@
     resetCompareResult();
   });
 
+  // 选择版本 B：逻辑同 A
   cmpB.addEventListener('change', () => {
     state.b = cmpB.value ? Number(cmpB.value) : null;
     renderTimeline();
@@ -543,6 +592,7 @@
 
   compareBtn.addEventListener('click', runCompare);
 
+  // 时间线内操作委托：重新加载 / 查看快照 / 设为 A / 设为 B
   timelineBody.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
@@ -556,6 +606,7 @@
       const v = findVersion(version);
       if (v) openSnapshot(v);
     } else if (act === 'set-a') {
+      // 若 B 已被设为该版本，则把 B 换成原来的 A，避免 A、B 撞成同一版
       if (state.b !== null && Number(state.b) === version) state.b = state.a;
       state.a = version;
       renderTimeline();
@@ -563,6 +614,7 @@
       resetCompareResult();
       App.toast(`已设为对比 A · v${version}`, 'info');
     } else if (act === 'set-b') {
+      // 同理处理 B
       if (state.a !== null && Number(state.a) === version) state.a = state.b;
       state.b = version;
       renderTimeline();
@@ -572,12 +624,13 @@
     }
   });
 
+  // 整页空态里的「重新加载」：重新走一遍启动流程
   noResume.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act="reload-page"]');
     if (btn) boot();
   });
 
-  boot();
+  boot(); // 首屏启动
 })();
 </script>
 </body>

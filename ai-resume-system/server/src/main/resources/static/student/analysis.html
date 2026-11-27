@@ -5,16 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>简历分析 · 简历工坊</title>
 <link rel="stylesheet" href="../styles.css">
+<!-- 本页专用样式：右侧信息栏吸顶、单选卡片列表、结果评分布局 -->
 <style>
+  /* 右侧「任务信息」栏吸顶，长页面滚动时保持可见 */
   .sidebar-sticky { position: sticky; top: 22px; }
+  /* 简历/岗位单选列表：纵向排列，超出高度内部滚动，避免撑长页面 */
   .radio-stack { display: flex; flex-direction: column; gap: 8px; max-height: 330px; overflow: auto; padding: 2px; }
+  /* 演示选项行：复选框与两行说明文字对齐 */
   .opt-check { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; font-size: 12.5px; color: var(--ink-sub); line-height: 1.5; }
+  /* 复选框尺寸固定且顶对齐，长文案换行时不被压缩 */
   .opt-check input { width: 15px; height: 15px; margin: 2px 0 0; accent-color: var(--pine-700); flex: 0 0 auto; }
+  /* 结果头部：圆环分数与说明文字横向排列，窄屏自动换行 */
   .result-score { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+  /* 窄屏取消吸顶，避免占满视口 */
   @media (max-width: 1100px) { .sidebar-sticky { position: static; } }
 </style>
 </head>
+<!-- data-page 供 app.js 高亮「简历分析」导航项 -->
 <body data-page="analysis">
+<!-- ==================== 左侧固定导航（学生端） ==================== -->
 <aside class="app-nav">
   <div class="brand">
     <div class="brand-mark">简</div>
@@ -40,14 +49,17 @@
     </div>
   </div>
 </aside>
+<!-- ==================== 右侧主内容区 ==================== -->
 <main class="app-content">
   <div class="content-wrap">
+    <!-- 面包屑：标明当前层级 -->
     <div class="breadcrumb reveal">
       <span>学生工作区</span>
       <span data-icon="chevron-right"></span>
       <span>简历分析</span>
     </div>
 
+    <!-- 页头：标题说明 + 跳转分析记录入口 -->
     <div class="page-head reveal" style="--d:1">
       <div>
         <h1 class="page-title">简历分析</h1>
@@ -58,20 +70,25 @@
       </div>
     </div>
 
+    <!-- 主体：左侧操作与结果流，右侧任务信息（grid-sidebar 两列） -->
     <div class="grid grid-sidebar">
       <div class="stack">
+        <!-- ---------- 选择区：左简历、右岗位。
+             on-canvas 类让块内文字在玻璃背景上保持足够对比度 ---------- -->
         <div class="card reveal" style="--d:2">
           <div class="card-head">
             <div>
               <div class="card-title">选择简历与岗位</div>
               <div class="card-sub">同一岗位可反复分析，选择后点击下方按钮开始</div>
             </div>
+            <!-- 选择进度标签：未选择 / 已选 1/2 / 已选 2/2 -->
             <span class="tag tag-neutral" id="selectCount">未选择</span>
           </div>
           <div class="card-body">
             <div class="grid grid-2">
               <div>
                 <div class="small strong">选择简历</div>
+                <!-- 单选卡片列表，内容由 renderPickers() 渲染 -->
                 <div class="radio-stack mt-8" id="resumeList"></div>
               </div>
               <div>
@@ -82,16 +99,19 @@
           </div>
         </div>
 
+        <!-- ---------- 演示选项：用于课堂演示降级与失败路径 ---------- -->
         <div class="card card--quiet reveal" style="--d:3">
           <div class="card-body">
             <div class="row-between wrap">
               <div class="small strong"><span data-icon="info"></span> 演示选项</div>
               <span class="tag tag-neutral">课程演示用</span>
             </div>
+            <!-- 勾选后不走模型调用，改由规则引擎比对关键词 -->
             <label class="opt-check mt-12" for="demoRule">
               <input type="checkbox" id="demoRule">
               <span>模拟 AI 服务不可用（规则模式）<br><span class="faint">跳过模型调用，仅做关键词比对，结果为降级模式</span></span>
             </label>
+            <!-- 勾选后任务等待一段时间再返回失败，用于演示失败态与重试 -->
             <label class="opt-check mt-12" for="demoFail">
               <input type="checkbox" id="demoFail">
               <span>模拟分析超时（失败）<br><span class="faint">任务等待后返回失败，用于演示失败态与重试</span></span>
@@ -99,23 +119,28 @@
           </div>
         </div>
 
-        <div class="reveal" style="--d:4; margin-bottom:12px">
+        <!-- ---------- 分析模型选择：由 App.picker 渲染自定义下拉，留空即用默认模型 ---------- -->
+        <div class="reveal on-canvas" style="--d:4; margin-bottom:12px">
           <div class="field-label" style="margin-bottom:6px">分析模型</div>
           <div class="row wrap" style="gap:10px; align-items:center">
             <div id="modelPicker"></div>
+            <!-- 右侧文案说明当前模型清单状况（几个可选 / 读取失败 / 未启用） -->
             <span class="small faint" id="modelPickerHint">读取模型清单…</span>
           </div>
         </div>
 
-        <div class="row wrap reveal" style="--d:4">
+        <!-- ---------- 操作按钮：开始分析 / 重置选择 ---------- -->
+        <div class="row wrap reveal on-canvas" style="--d:4">
           <button class="btn btn-primary" id="startBtn" type="button" disabled><span data-icon="sparkles"></span>开始分析</button>
           <button class="btn btn-ghost" id="resetBtn" type="button"><span data-icon="refresh-cw"></span>重置选择</button>
           <span class="small faint" id="startHint">请先选择简历与岗位</span>
         </div>
 
+        <!-- 结果容器：待机 / 分析中 / 成功 / 失败 / 加载错误 五种视图都渲染到这里 -->
         <div id="resultArea"></div>
       </div>
 
+      <!-- ---------- 右侧栏：任务信息 + 隐私提示 + 分析说明 ---------- -->
       <div class="stack sidebar-sticky">
         <div class="card reveal" style="--d:3">
           <div class="card-head">
@@ -145,23 +170,26 @@
 <script src="../api.js"></script>
 <script src="../app.js"></script>
 <script>
+  // 初始化外壳：校验登录态、渲染导航与图标
   App.init({ role: 'student', page: 'analysis' });
 
+// 页面逻辑 IIFE，隔离作用域
 (function () {
-  const $ = App.qs;
-  const resumeListEl = $('#resumeList');
-  const jobListEl = $('#jobList');
-  const resultEl = $('#resultArea');
-  const taskInfoEl = $('#taskInfo');
-  const startBtn = $('#startBtn');
-  const startHint = $('#startHint');
-  const resetBtn = $('#resetBtn');
-  const selectCount = $('#selectCount');
-  const demoRuleEl = $('#demoRule');
-  const demoFailEl = $('#demoFail');
+  const $ = App.qs; // 简写选择器
+  const resumeListEl = $('#resumeList'); // 简历单选容器
+  const jobListEl = $('#jobList'); // 岗位单选容器
+  const resultEl = $('#resultArea'); // 结果区容器
+  const taskInfoEl = $('#taskInfo'); // 右侧任务信息容器
+  const startBtn = $('#startBtn'); // 「开始分析」按钮
+  const startHint = $('#startHint'); // 按钮旁的状态提示
+  const resetBtn = $('#resetBtn'); // 「重置选择」按钮
+  const selectCount = $('#selectCount'); // 选择进度标签
+  const demoRuleEl = $('#demoRule'); // 演示：强制规则模式
+  const demoFailEl = $('#demoFail'); // 演示：强制失败
 
   /* ---------------- 分析模型选择（v2.7） ---------------- */
-  const modelHintEl = $('#modelPickerHint');
+  const modelHintEl = $('#modelPickerHint'); // 模型清单状态文案
+  // 初始化自定义下拉：默认空值表示「使用管理端配置的默认模型」
   const modelPicker = App.picker($('#modelPicker'), {
     placeholder: '默认',
     items: [],
@@ -176,12 +204,15 @@
   async function loadModels() {
     const res = await Api.Ai.models();
     if (res.code !== 0) {
+      // 读取失败不阻塞分析流程，仅提示将使用默认模型
       modelHintEl.textContent = '模型清单读取失败，将使用默认模型';
       modelPicker.update({ items: [], value: '', note: res.message || '' });
       return;
     }
     const d = res.data || {};
+    // 双重保险：models 字段必须是数组
     const models = Array.isArray(d.models) ? d.models : [];
+    // 选项优先显示可读名称，缺失时退回 id
     const items = models.map((m) => ({ id: m.id, label: m.name && m.name !== m.id ? m.name : m.id }));
     modelPicker.update({ items, value: '', note: d.note || '' });
     if (!d.available) {
@@ -195,27 +226,31 @@
     }
   }
 
+  // 页面集中状态：选择项、任务数据、视图阶段、轮询句柄与各类进行中标记
   const state = {
-    resumes: [],
-    jobs: [],
-    resumeError: '',
-    jobError: '',
-    resumeId: null,
-    jobId: null,
-    task: null,
-    taskId: null,
-    phase: 'idle',
-    errorMessage: '',
-    pollTimer: null,
-    creating: false,
-    feedbackEditing: false,
-    feedbackNote: '',
-    feedbackBusy: false
+    resumes: [], // 简历列表
+    jobs: [], // 岗位列表
+    resumeError: '', // 简历加载错误信息（非空即渲染错误态）
+    jobError: '', // 岗位加载错误信息
+    resumeId: null, // 当前选中的简历 id
+    jobId: null, // 当前选中的岗位 id
+    task: null, // 当前分析任务详情
+    taskId: null, // 当前任务 id（刷新/重试时用）
+    phase: 'idle', // 视图阶段：idle / analyzing / success / failed / error
+    errorMessage: '', // 任务加载失败原因
+    pollTimer: null, // 轮询定时器句柄
+    creating: false, // 正在创建任务
+    feedbackEditing: false, // 反馈区是否处于编辑态
+    feedbackNote: '', // 反馈备注草稿（重渲染后保持输入内容）
+    feedbackBusy: false // 反馈提交中
   };
 
+  // 按 id 从已加载列表中取选中的简历对象，找不到返回 null
   const selectedResume = () => state.resumes.find((r) => r.id === state.resumeId) || null;
+  // 同理取选中的岗位对象
   const selectedJob = () => state.jobs.find((j) => j.id === state.jobId) || null;
 
+  // 单选列表的骨架屏（3 条），加载期间占位
   function skeletonList() {
     return Array.from({ length: 3 }).map(() => `
       <div class="radio-card">
@@ -227,6 +262,7 @@
       </div>`).join('');
   }
 
+  // 通用小空态：图标 + 标题 + 说明 + 可选操作按钮
   function miniEmpty(icon, title, text, actionHtml) {
     return `
       <div class="empty">
@@ -238,14 +274,18 @@
   }
 
   /* ---------------- 选择区 ---------------- */
+  // 渲染左右两个单选列表；错误、空数据、正常三种分支各自处理
   function renderPickers() {
     if (state.resumeError) {
+      // 简历接口失败：给出重新加载入口
       resumeListEl.innerHTML = miniEmpty('alert-triangle', '简历加载失败', App.esc(state.resumeError),
         '<button class="btn btn-outline btn-sm" type="button" data-act="reload-lists"><span data-icon="refresh-cw"></span>重新加载</button>');
     } else if (!state.resumes.length) {
+      // 无简历：引导去创建
       resumeListEl.innerHTML = miniEmpty('file-text', '还没有简历', '先创建一份简历，再来发起分析',
         '<a class="btn btn-outline btn-sm" href="resumes.html">前往我的简历</a>');
     } else {
+      // 正常：每份简历一张单选卡，选中项追加 selected 类
       resumeListEl.innerHTML = state.resumes.map((r) => `
         <label class="radio-card ${r.id === state.resumeId ? 'selected' : ''}" data-resume-id="${r.id}">
           <input type="radio" name="resumePick" ${r.id === state.resumeId ? 'checked' : ''}>
@@ -261,6 +301,7 @@
       jobListEl.innerHTML = miniEmpty('alert-triangle', '岗位加载失败', App.esc(state.jobError),
         '<button class="btn btn-outline btn-sm" type="button" data-act="reload-lists"><span data-icon="refresh-cw"></span>重新加载</button>');
     } else if (!state.jobs.length) {
+      // 无岗位：引导去岗位管理
       jobListEl.innerHTML = miniEmpty('briefcase', '还没有岗位', '先添加一个目标岗位的 JD',
         '<a class="btn btn-outline btn-sm" href="jobs.html">前往岗位管理</a>');
     } else {
@@ -275,19 +316,21 @@
         </label>`).join('');
     }
 
-    App.renderIcons(resumeListEl);
+    App.renderIcons(resumeListEl); // 新渲染的图标占位替换为 SVG
     App.renderIcons(jobListEl);
-    updateStartState();
+    updateStartState(); // 选择变化后同步按钮可用性
   }
 
+  // 根据选择是否完整、是否忙碌，更新按钮禁用态与提示文案
   function updateStartState() {
-    const ready = !!(state.resumeId && state.jobId);
-    const busy = state.creating || state.phase === 'analyzing';
+    const ready = !!(state.resumeId && state.jobId); // 简历与岗位都选了才可分析
+    const busy = state.creating || state.phase === 'analyzing'; // 创建中或轮询中视为忙碌
     startBtn.disabled = !ready || busy;
     if (!ready) startHint.textContent = '请先选择简历与岗位';
     else if (busy) startHint.textContent = '分析进行中，请稍候…';
     else startHint.textContent = '已就绪，点击「开始分析」';
 
+    // 用 0/1/2 计数驱动标签文案与配色
     const count = (state.resumeId ? 1 : 0) + (state.jobId ? 1 : 0);
     selectCount.textContent = count === 2 ? '已选 2/2' : (count === 1 ? '已选 1/2' : '未选择');
     selectCount.className = count === 2 ? 'tag tag-success' : 'tag tag-neutral';
@@ -295,6 +338,7 @@
   }
 
   /* ---------------- 任务信息 ---------------- */
+  // 渲染右侧「任务信息」表：任务存在时以任务数据为准，否则回退到当前选择
   function renderTaskInfo() {
     const t = state.task;
     const r = selectedResume();
@@ -302,14 +346,17 @@
     const resumeName = t ? t.resumeName : (r ? r.name : '—');
     const jobName = t ? t.jobTitle : (j ? `${j.title} · ${j.company}` : '—');
 
+    // 状态标签：有任务用任务状态；分析中先用临时标签；其余为「未开始」
     let statusHTML = '<span class="tag tag-neutral">未开始</span>';
     if (t) statusHTML = App.statusTag(t.status);
     else if (state.phase === 'analyzing') statusHTML = '<span class="tag tag-info"><span data-icon="loader"></span>分析中</span>';
 
+    // 分析方式标签：任务存在取任务 mode，否则按演示开关预判
     let modeHTML = '—';
     if (t) modeHTML = App.modeTag(t.mode);
     else if (state.phase === 'analyzing') modeHTML = App.modeTag(demoRuleEl.checked ? 'rule' : 'ai');
 
+    // 耗时：任务进行中显示「计时中」，否则显示秒数
     let duration = '—';
     if (t) duration = t.status === 'analyzing' ? '计时中' : `${t.duration || 0} 秒`;
 
@@ -325,6 +372,7 @@
   }
 
   /* ---------------- 结果区 ---------------- */
+  // 按分数区间给出结论话术
   function matchText(score) {
     if (score >= 85) return '匹配度很高，简历与 JD 高度对齐';
     if (score >= 75) return '匹配度较好，少量关键词需要补强';
@@ -333,6 +381,7 @@
     return '匹配度较低，建议调整投递方向或重写项目经历';
   }
 
+  // 待机视图：根据简历/岗位是否齐备给出不同引导文案
   function idleHTML() {
     let text = '选择左侧的简历与目标岗位，点击「开始分析」查看匹配度与修改建议。';
     if (!state.resumes.length && !state.jobs.length) text = '先在「我的简历」创建简历、在「岗位管理」添加岗位，再回来发起分析。';
@@ -350,12 +399,14 @@
       </div>`;
   }
 
+  // 分析中视图：进度时间线 + 骨架占位，缓解等待焦虑
   function analyzingHTML() {
     const t = state.task;
     const r = selectedResume();
     const j = selectedJob();
     const resumeName = t ? t.resumeName : (r ? r.name : '—');
     const jobName = t ? t.jobTitle : (j ? `${j.title} · ${j.company}` : '—');
+    // 任务已创建时以任务实际模式为准，否则按演示开关预判展示文案
     const mode = t ? t.mode : (demoRuleEl.checked ? 'rule' : 'ai');
     return `
       <div class="card reveal">
@@ -396,6 +447,7 @@
       </div>`;
   }
 
+  // 反馈区：已有反馈且不在编辑态时展示结果摘要，否则展示输入框与两个按钮
   function feedbackHTML(t) {
     if (t.feedback && !state.feedbackEditing) {
       const useful = t.feedback.type === 'useful';
@@ -417,11 +469,13 @@
       </div>`;
   }
 
+  // 成功视图：分数圆环 + 结论 + 缺失关键词 + 分模块建议 + 后续操作
   function successHTML() {
     const t = state.task;
-    const score = Math.round(t.score || 0);
+    const score = Math.round(t.score || 0); // 四舍五入成整数显示
     const missing = t.missing || [];
     const suggestions = t.suggestions || [];
+    // 说明文案随缺失关键词数量变化
     const detail = missing.length
       ? `对照 JD 关键词，仍有 ${missing.length} 个关键词未在简历中出现，建议优先补强高优先级模块。`
       : 'JD 中的关键词均已在简历中体现，可继续优化表述与量化结果。';
@@ -438,6 +492,7 @@
         <div class="card-body">
           <div class="result-score">
             <div>
+              <!-- 圆环用 --p 驱动弧长，中央显示分数 -->
               <div class="score-ring" style="--p:${score}"><div class="score-num">${score}<small>分</small></div></div>
               <div class="score-label">匹配度</div>
             </div>
@@ -462,6 +517,7 @@
             <span class="small faint">对照 JD 关键词与简历内容</span>
           </div>
           ${missing.length
+            // 有缺失：渲染为带叉号的红色标签
             ? `<div class="chips mt-12">${missing.map((k) => `<span class="chip chip--missing"><span data-icon="x"></span>${App.esc(k)}</span>`).join('')}</div>`
             : '<div class="banner banner--info mt-12"><span data-icon="check-circle"></span><div>JD 关键词已全部覆盖，简历与岗位高度对齐。</div></div>'}
 
@@ -472,6 +528,7 @@
             <span class="small faint">${suggestions.length} 条建议</span>
           </div>
           ${suggestions.length
+            // 每条建议展示模块名、优先级标签与正文
             ? `<div class="list mt-8">${suggestions.map((s) => `
                 <div class="list-item">
                   <div class="list-item-main">
@@ -497,6 +554,7 @@
       </div>`;
   }
 
+  // 失败视图：说明失败原因并提供重试
   function failedHTML() {
     const t = state.task;
     return `
@@ -527,6 +585,7 @@
       </div>`;
   }
 
+  // 任务本身无法加载（如 id 失效）时的视图
   function errorHTML() {
     return `
       <div class="card reveal">
@@ -544,6 +603,7 @@
       </div>`;
   }
 
+  // 结果区唯一入口：按 phase 选择视图，再统一渲染图标
   function renderResult() {
     if (state.phase === 'idle') resultEl.innerHTML = idleHTML();
     else if (state.phase === 'analyzing') resultEl.innerHTML = analyzingHTML();
@@ -554,6 +614,7 @@
   }
 
   /* ---------------- 轮询 ---------------- */
+  // 停止轮询并清空句柄（句柄为 null 也是各处判断「是否仍在轮询」的依据）
   function stopPolling() {
     if (state.pollTimer) {
       clearInterval(state.pollTimer);
@@ -561,13 +622,15 @@
     }
   }
 
+  // 启动轮询：每 700ms 拉一次任务详情，直到状态不再是 analyzing
   function startPolling(id) {
-    stopPolling();
+    stopPolling(); // 先停掉可能存在的旧轮询
     state.pollTimer = setInterval(async () => {
-      if (!state.pollTimer) return;
+      if (!state.pollTimer) return; // 已被停止，直接跳过本次
       const res = await Api.Analysis.get(id);
-      if (!state.pollTimer) return;
+      if (!state.pollTimer) return; // 请求期间被停止，丢弃结果
       if (res.code !== 0) {
+        // 轮询出错：停止轮询并切到错误视图
         stopPolling();
         state.task = null;
         state.phase = 'error';
@@ -579,38 +642,42 @@
         return;
       }
       state.task = res.data;
-      state.phase = res.data.status;
+      state.phase = res.data.status; // 任务状态直接映射为视图阶段
       renderTaskInfo();
       renderResult();
       updateStartState();
-      if (res.data.status !== 'analyzing') stopPolling();
+      if (res.data.status !== 'analyzing') stopPolling(); // 出结果即停
     }, 700);
   }
 
+  // 页面卸载前清理定时器，避免离开后仍持续请求
   window.addEventListener('beforeunload', stopPolling);
 
   /* ---------------- URL 同步 ---------------- */
+  // 把当前任务 id 写进地址栏，便于刷新或分享后仍能回到同一任务
   function syncUrl(taskId) {
     try {
       const url = new URL(location.href);
       if (taskId) {
         url.searchParams.set('task', taskId);
       } else {
+        // 重置时清掉所有相关参数，回到干净的初始状态
         url.searchParams.delete('task');
         url.searchParams.delete('resume');
         url.searchParams.delete('job');
       }
-      history.replaceState(null, '', url);
+      history.replaceState(null, '', url); // 用 replace 避免产生多余历史记录
     } catch (e) { /* file:// 下可能不支持，可忽略 */ }
   }
 
   /* ---------------- 发起分析 ---------------- */
   async function startAnalysis() {
-    if (state.creating) return;
+    if (state.creating) return; // 防重复提交
     if (!state.resumeId || !state.jobId) {
       App.toast('请先选择简历与岗位', 'error');
       return;
     }
+    // 先把界面切到「分析中」，让用户立刻看到反馈
     stopPolling();
     state.task = null;
     state.taskId = null;
@@ -623,6 +690,7 @@
     renderResult();
     updateStartState();
 
+    // 组装演示参数：仅勾选时才传，避免影响正常流程
     const demo = {};
     if (demoRuleEl.checked) demo.mode = 'rule';
     if (demoFailEl.checked) demo.fail = true;
@@ -630,6 +698,7 @@
     const res = await Api.Analysis.create({ resumeId: state.resumeId, jobId: state.jobId, demo, model: modelPicker.value || undefined });
     state.creating = false;
     if (res.code !== 0) {
+      // 创建失败：退回待机态并提示原因
       state.phase = 'idle';
       renderTaskInfo();
       renderResult();
@@ -640,13 +709,14 @@
     state.task = res.data;
     state.taskId = res.data.id;
     state.phase = res.data.status;
-    syncUrl(res.data.id);
+    syncUrl(res.data.id); // 地址栏带上任务 id
     renderTaskInfo();
     renderResult();
     updateStartState();
-    startPolling(res.data.id);
+    startPolling(res.data.id); // 开始轮询直到出结果
   }
 
+  // 重置：清空选择、任务、演示开关，并回到待机视图
   function resetSelection() {
     stopPolling();
     state.resumeId = null;
@@ -668,20 +738,22 @@
   }
 
   /* ---------------- 反馈 ---------------- */
+  // 提交「有用 / 无用」反馈；提交期间禁用两个按钮防止连点
   async function submitFeedback(type) {
     if (state.feedbackBusy || !state.task) return;
     const noteEl = $('#feedbackNote');
-    const note = noteEl ? noteEl.value.trim() : '';
+    const note = noteEl ? noteEl.value.trim() : ''; // 备注可选
     state.feedbackBusy = true;
     const buttons = App.qsa('[data-act^="fb-"]', resultEl);
     buttons.forEach((b) => { b.disabled = true; });
     const res = await Api.Analysis.feedback(state.task.id, { type, note });
     state.feedbackBusy = false;
     if (res.code !== 0) {
-      buttons.forEach((b) => { b.disabled = false; });
+      buttons.forEach((b) => { b.disabled = false; }); // 失败则恢复可点，便于重试
       App.toast(res.message, 'error');
       return;
     }
+    // 成功：把最新反馈写回任务对象，退出编辑态并重渲染
     state.task.feedback = res.data;
     state.feedbackEditing = false;
     state.feedbackNote = '';
@@ -690,52 +762,60 @@
   }
 
   /* ---------------- 生成新版本 ---------------- */
+  // 把弹窗里编辑后的项目文本合并回结构化项目数组
   function mergeProjects(text, originals) {
     const value = String(text || '').trim();
+    // 原本没有项目：整段文本作为一条项目描述
     if (!originals.length) {
       return value ? [{ title: '项目经历', desc: value }] : [];
     }
+    // 原本只有一个项目：直接替换其描述，不做拆分
     if (originals.length === 1) {
       return [Object.assign({}, originals[0], { desc: value })];
     }
+    // 多个项目：按空行分块，逐块尝试解析「项目名：描述」
     const blocks = value.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
-    const out = originals.map((p) => Object.assign({}, p));
+    const out = originals.map((p) => Object.assign({}, p)); // 深拷贝一份，避免改动原对象
     blocks.forEach((block, i) => {
+      // 匹配形如「标题：正文」的块，标题长度限制在 40 字内
       const matched = block.match(/^([^：:\n]{1,40})[：:]\s*([\s\S]*)$/);
       if (matched) {
         const title = matched[1].trim();
         const desc = matched[2].trim();
         const idx = out.findIndex((p) => p.title === title);
-        if (idx >= 0) out[idx].desc = desc;
+        if (idx >= 0) out[idx].desc = desc; // 标题能对上：只更新描述
         else if (i < out.length) {
+          // 对不上但位置够：按顺序覆盖该位的标题与描述
           out[i].title = title;
           out[i].desc = desc;
         } else {
-          out.push({ title, desc });
+          out.push({ title, desc }); // 位置不够：作为新项目追加
         }
       } else if (i < out.length) {
-        out[i].desc = block;
+        out[i].desc = block; // 无标题格式：整块当作描述
       } else {
-        out[0].desc = `${out[0].desc}\n${block}`;
+        out[0].desc = `${out[0].desc}\n${block}`; // 多余的块合并到第一条描述末尾
       }
     });
     return out;
   }
 
+  // 打开「采纳建议并生成新版本」弹窗：预填当前简历内容供修改
   async function openVersionModal() {
     const task = state.task;
     if (!task) return;
-    const res = await Api.Resume.get(task.resumeId);
+    const res = await Api.Resume.get(task.resumeId); // 取最新简历内容作为初值
     if (res.code !== 0) {
       App.toast(res.message, 'error');
       return;
     }
     const resume = res.data;
     const projects = resume.projects || [];
+    // 把项目数组转成可编辑文本：单项目只给描述，多项目按「名称：描述」并用空行分隔
     const projectsText = projects.length <= 1
       ? ((projects[0] && projects[0].desc) || '')
       : projects.map((p) => `${p.title}：${p.desc}`).join('\n\n');
-    const skillsText = (resume.skills || []).join('，');
+    const skillsText = (resume.skills || []).join('，'); // 技能数组转逗号文本
 
     const m = App.modal({
       title: '采纳建议并生成新版本',
@@ -767,6 +847,7 @@
                <button class="btn btn-primary" type="button" data-act="save-version"><span data-icon="check"></span>生成新版本</button>`
     });
 
+    // 缓存弹窗内节点，避免回调中重复查询
     const summaryInput = m.body.querySelector('#verSummary');
     const skillsInput = m.body.querySelector('#verSkills');
     const projectsInput = m.body.querySelector('#verProjects');
@@ -775,14 +856,15 @@
     const saveBtn = m.el.querySelector('[data-act="save-version"]');
     m.el.querySelector('[data-act="cancel"]').addEventListener('click', m.close);
 
+    // 生成版本：修改说明必填，项目合并后不能为空
     saveBtn.addEventListener('click', async () => {
       const summary = summaryInput.value.trim();
       const skills = String(skillsInput.value || '').split(/[,，]/).map((s) => s.trim()).filter(Boolean);
-      const projectsNext = mergeProjects(projectsInput.value, projects);
+      const projectsNext = mergeProjects(projectsInput.value, projects); // 文本还原为结构化项目
       const note = noteInput.value.trim();
       noteField.classList.toggle('invalid', !note);
       if (!note) {
-        noteInput.focus();
+        noteInput.focus(); // 版本说明必填，聚焦引导
         return;
       }
       if (!projectsNext.length) {
@@ -790,7 +872,7 @@
         return;
       }
 
-      const oldHTML = saveBtn.innerHTML;
+      const oldHTML = saveBtn.innerHTML; // 备份按钮内容，失败时还原
       saveBtn.disabled = true;
       saveBtn.innerHTML = '<span class="spinner spinner--light"></span> 生成中';
       const created = await Api.Analysis.createVersion(task.id, { note, summary, skills, projects: projectsNext });
@@ -802,12 +884,14 @@
       }
       m.close();
       App.toast(`已生成版本 v${created.data.version}`, 'success');
-      const rid = task.resumeId;
+      const rid = task.resumeId; // 先取出简历 id，稍后跳转到其版本页
+      // 稍作延迟再跳转，让用户看到成功提示
       setTimeout(() => { location.href = `versions.html?resumeId=${encodeURIComponent(rid)}`; }, 800);
     });
   }
 
   /* ---------------- 模拟面试题（FR-INTERVIEW-01） ---------------- */
+  // 打开模拟面试题弹窗：按类别分组展示题目与作答提示
   async function openInterviewModal() {
     const task = state.task;
     if (!task) return;
@@ -818,12 +902,13 @@
     }
     const data = res.data || {};
     const questions = data.questions || [];
+    // 用 Map 保持类别首次出现的顺序，同时完成分组
     const groups = new Map();
     questions.forEach((q) => {
       if (!groups.has(q.category)) groups.set(q.category, []);
       groups.get(q.category).push(q);
     });
-    let index = 0;
+    let index = 0; // 全局题号，跨分组连续递增
     const body = questions.length
       ? Array.from(groups.entries()).map(([category, list]) => `
           <div class="mt-16">
@@ -853,6 +938,7 @@
   }
 
   /* ---------------- 加载任务 ---------------- */
+  // 按 id 加载任务详情（刷新页面或从记录页跳转时使用）
   async function loadTask(id) {
     stopPolling();
     state.taskId = id;
@@ -869,16 +955,18 @@
     }
     state.task = res.data;
     state.phase = res.data.status;
+    // 同步任务里记录的简历/岗位选择，保证左右两侧视图一致
     state.resumeId = res.data.resumeId;
     state.jobId = res.data.jobId;
     renderPickers();
     renderTaskInfo();
     renderResult();
     updateStartState();
-    if (res.data.status === 'analyzing') startPolling(id);
+    if (res.data.status === 'analyzing') startPolling(id); // 未完成则继续轮询
   }
 
   /* ---------------- 加载选择数据 ---------------- */
+  // 并行加载简历与岗位列表，任一失败只影响对应一侧
   async function loadLists() {
     resumeListEl.innerHTML = skeletonList();
     jobListEl.innerHTML = skeletonList();
@@ -894,6 +982,7 @@
   }
 
   /* ---------------- 事件绑定 ---------------- */
+  // 简历列表点击：兼容「重新加载」按钮与卡片选择
   resumeListEl.addEventListener('click', (e) => {
     if (e.target.closest('[data-act="reload-lists"]')) {
       loadLists();
@@ -901,12 +990,13 @@
     }
     const card = e.target.closest('[data-resume-id]');
     if (!card) return;
-    e.preventDefault();
+    e.preventDefault(); // 阻止 label 默认行为，改由 JS 控制选中态
     state.resumeId = card.dataset.resumeId;
     renderPickers();
     renderTaskInfo();
   });
 
+  // 岗位列表点击：逻辑同上
   jobListEl.addEventListener('click', (e) => {
     if (e.target.closest('[data-act="reload-lists"]')) {
       loadLists();
@@ -922,8 +1012,10 @@
 
   startBtn.addEventListener('click', startAnalysis);
   resetBtn.addEventListener('click', resetSelection);
+  // 演示开关变化时右侧任务信息的「分析方式」需要即时反映
   demoRuleEl.addEventListener('change', renderTaskInfo);
 
+  // 结果区统一事件委托：按 data-act 分发到各操作
   resultEl.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
@@ -934,6 +1026,7 @@
     else if (act === 'fb-useful') submitFeedback('useful');
     else if (act === 'fb-useless') submitFeedback('useless');
     else if (act === 'feedback-edit') {
+      // 进入编辑态并把已有备注作为初值，避免用户重新输入
       state.feedbackEditing = true;
       state.feedbackNote = (state.task && state.task.feedback && state.task.feedback.note) || '';
       renderResult();
@@ -942,22 +1035,25 @@
     }
   });
 
+  // 记录反馈备注草稿：因为重渲染会丢掉输入框内容，所以先把值存进状态
   resultEl.addEventListener('input', (e) => {
     if (e.target && e.target.id === 'feedbackNote') state.feedbackNote = e.target.value;
   });
 
   /* ---------------- 启动 ---------------- */
   (async function boot() {
+    // 先渲染初始视图，再加载数据，保证首屏不是白屏
     renderResult();
     renderTaskInfo();
     updateStartState();
     await loadLists();
-    loadModels();
+    loadModels(); // 模型清单不阻塞主流程，异步补充
     const taskParam = App.param('task');
     if (taskParam) {
-      await loadTask(taskParam);
+      await loadTask(taskParam); // 带 task 参数：直接恢复该任务视图
       return;
     }
+    // 否则尝试从 URL 预选简历与岗位（须存在于已加载列表中）
     const resumeParam = App.param('resume');
     const jobParam = App.param('job');
     if (resumeParam && state.resumes.some((r) => r.id === resumeParam)) state.resumeId = resumeParam;

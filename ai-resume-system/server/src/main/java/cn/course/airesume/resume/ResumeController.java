@@ -12,83 +12,90 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-@RestController
-@RequestMapping("/api/resumes")
+@RestController // 简历模块的 REST 接口
+@RequestMapping("/api/resumes") // 统一前缀，需登录后访问
 public class ResumeController {
-    private final ResumeService resumeService;
-    private final ResumeImportService resumeImportService;
+    private final ResumeService resumeService; // 简历增删改查、导出、版本对比
+    private final ResumeImportService resumeImportService; // 简历文件解析导入
 
+    // 构造器注入两个服务
     public ResumeController(ResumeService resumeService, ResumeImportService resumeImportService) {
-        this.resumeService = resumeService;
-        this.resumeImportService = resumeImportService;
+        this.resumeService = resumeService; // 保存简历服务
+        this.resumeImportService = resumeImportService; // 保存导入服务
     }
 
     /** 简历文件导入（FR-RESUME-04）：解析为草稿，不直接入库。 */
     @PostMapping("/import")
     public ApiResponse<?> importFile(@RequestParam("file") MultipartFile file) {
-        return ApiResponse.ok(resumeImportService.parse(file));
+        return ApiResponse.ok(resumeImportService.parse(file)); // 只做解析并返回草稿，用户确认后才调保存接口
     }
 
+    // 简历列表，支持关键词搜索与分页（size=0 表示不分页）
     @GetMapping
     public ApiResponse<?> list(@RequestParam(value = "q", required = false) String q,
                                @RequestParam(value = "page", defaultValue = "0") int page,
                                @RequestParam(value = "size", defaultValue = "0") int size) {
-        return ApiResponse.ok(resumeService.list(q, page, size));
+        return ApiResponse.ok(resumeService.list(q, page, size)); // 只返回当前登录用户自己的简历
     }
 
+    // 简历详情（含技能、项目等子表）
     @GetMapping("/{id}")
     public ApiResponse<?> get(@PathVariable long id) {
-        return ApiResponse.ok(resumeService.get(id));
+        return ApiResponse.ok(resumeService.get(id)); // 服务层校验归属
     }
 
+    // 新建简历
     @PostMapping
     public ApiResponse<?> create(@RequestBody Map<String, Object> payload) {
-        return ApiResponse.ok(resumeService.save(payload));
+        return ApiResponse.ok(resumeService.save(payload)); // payload 无 id 时走插入
     }
 
+    // 修改简历
     @PutMapping("/{id}")
     public ApiResponse<?> update(@PathVariable long id, @RequestBody Map<String, Object> payload) {
-        payload.put("id", id);
-        return ApiResponse.ok(resumeService.save(payload));
+        payload.put("id", id); // 用路径 id 覆盖请求体，防止越权改他人简历
+        return ApiResponse.ok(resumeService.save(payload)); // 复用 save，有 id 时走更新并生成新版本
     }
 
+    // 版本历史列表
     @GetMapping("/{id}/versions")
     public ApiResponse<?> versions(@PathVariable long id) {
-        return ApiResponse.ok(resumeService.listVersions(id));
+        return ApiResponse.ok(resumeService.listVersions(id)); // 按时间倒序返回历史快照
     }
 
     /** 批量删除（也用于单份删除）：body 里传 ids 数组。 */
     @PostMapping("/batch-delete")
     public ApiResponse<?> deleteBatch(@RequestBody Map<String, Object> payload) {
-        return ApiResponse.ok(resumeService.deleteBatch(parseIds(payload.get("ids"))));
+        return ApiResponse.ok(resumeService.deleteBatch(parseIds(payload.get("ids")))); // 返回成功与跳过数量
     }
 
     /** 导出为 Markdown（默认）或纯文本，返回内容由前端触发下载。 */
     @GetMapping("/{id}/export")
     public ApiResponse<?> export(@PathVariable long id,
                                  @RequestParam(value = "format", defaultValue = "md") String format) {
-        return ApiResponse.ok(resumeService.export(id, format));
+        return ApiResponse.ok(resumeService.export(id, format)); // 内容以字符串返回，由前端生成文件下载
     }
 
     /** 兼容前端传 ["1","2"] 或 [1,2] 两种写法。 */
     private static java.util.List<Long> parseIds(Object raw) {
-        java.util.List<Long> ids = new java.util.ArrayList<>();
-        if (raw instanceof java.util.List<?> list) {
+        java.util.List<Long> ids = new java.util.ArrayList<>(); // 收集解析后的主键
+        if (raw instanceof java.util.List<?> list) { // 只有数组类型才处理，其他类型返回空列表
             for (Object o : list) {
-                if (o == null) continue;
+                if (o == null) continue; // 跳过 null 元素
                 try {
-                    ids.add(Long.valueOf(String.valueOf(o).trim()));
+                    ids.add(Long.valueOf(String.valueOf(o).trim())); // 统一先转字符串再转数字，兼容数字与字符串两种写法
                 } catch (NumberFormatException ignored) {
                     // 非法 id 直接跳过，由 Service 统计 skipped
                 }
             }
         }
-        return ids;
+        return ids; // 返回解析结果
     }
 
+    // 版本对比：比较同一简历两个版本号的差异
     @GetMapping("/{id}/versions/compare")
     public ApiResponse<?> compare(@PathVariable long id,
                                   @RequestParam int a, @RequestParam int b) {
-        return ApiResponse.ok(resumeService.compare(id, a, b));
+        return ApiResponse.ok(resumeService.compare(id, a, b)); // a、b 为两个版本号
     }
 }
