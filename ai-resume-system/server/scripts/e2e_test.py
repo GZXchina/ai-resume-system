@@ -74,8 +74,8 @@ def raw(path):
         return res.status, res.read().decode("utf-8")
 
 
-def upload(filename, content, token=None):
-    """构造 multipart/form-data 上传文件（FR-RESUME-04 测试用）。"""
+def upload(filename, content, token=None, query=""):
+    """构造 multipart/form-data 上传文件（FR-RESUME-04 测试用）；query="?ocr=true" 走 OCR 识别入口（FR-RESUME-05）。"""
     # random boundary 用毫秒时间戳生成，避免同一次运行内多个上传请求撞边界
     boundary = "----e2e" + str(int(time.time() * 1000))
     # 手工拼 multipart 头部：声明字段名 file、文件名与内容类型
@@ -83,8 +83,8 @@ def upload(filename, content, token=None):
             "Content-Type: application/octet-stream\r\n\r\n").encode("utf-8")
     # 头 + 文件字节 + 结束边界，组成完整 multipart 体
     body = head + content + f"\r\n--{boundary}--\r\n".encode()
-    # 上传接口固定为 /api/resumes/import
-    req = urllib.request.Request(BASE + "/api/resumes/import", data=body, method="POST")
+    # 上传接口固定为 /api/resumes/import，入口标识放在查询串
+    req = urllib.request.Request(BASE + "/api/resumes/import" + query, data=body, method="POST")
     # Content-Type 必须带 boundary，后端据此切分表单
     req.add_header("Content-Type", "multipart/form-data; boundary=" + boundary)
     if token:
@@ -309,6 +309,12 @@ def main():
     check("简历对比页面可访问", status == 200 and "简历对比" in compare_page and "api.js" in compare_page)
     # 验收点：api.js 里确实有导入与对比两个方法（说明前端已接后端接口）
     check("前端 API 含导入与对比方法", "importFile" in js and "resumes/compare" in js)
+    # 取简历编辑页与列表页 HTML：验证前端提供 OCR 识别入口（按钮、拖放区、独立文件框）
+    _, edit_page = raw("/student/resume-edit.html")
+    _, resumes_page = raw("/student/resumes.html")
+    check("前端提供 OCR 识别入口（编辑页按钮 + 拖放区 + 列表页链接）",
+          status == 200 and 'id="ocrBtn"' in edit_page and 'id="ocrZone"' in edit_page
+          and 'id="ocrFile"' in edit_page and "entry=ocr" in resumes_page and "ocrStatus" in js)
     # 取 API 控制台页面
     status, console_page = raw("/student/api-console.html")
     check("API 控制台页面可访问且加载 api.js",
@@ -811,6 +817,44 @@ def main():
     else:
         # 记为失败并提示缺哪个文件
         check("FR-RESUME-05 OCR 测试素材存在", False, "fixtures/resume_photo.png 缺失")
+
+    # ---------- FR-RESUME-05 OCR 识别入口（v2.8） ----------
+    # OCR 入口只收图片与 PDF：TXT 直接拒绝，提示改用「从文件导入」
+    _, r = upload("简历.txt", txt.encode("utf-8"), token, "?ocr=true")
+    check("FR-RESUME-05 OCR 入口拒绝 Word/文本文件并提示替代入口",
+          r.get("code") == 1 and "OCR" in r.get("message", "") and "从文件导入" in r.get("message", ""), r)
+    # 普通导入返回文字来源说明：文字版 PDF 的 engine 应为 text-layer 且未调用 OCR
+    _, r = upload("导入测试.pdf", pdf, token)
+    meta = (r.get("data") or {}).get("ocr") or {}
+    check("FR-RESUME-05 普通导入返回识别方式（PDF 文字层，未调用 OCR）",
+          r.get("code") == 0 and meta.get("engine") == "text-layer"
+          and meta.get("used") is False and meta.get("requested") is False, meta)
+    # 普通导入 TXT：engine=txt
+    _, r = upload("简历.txt", txt.encode("utf-8"), token)
+    meta = (r.get("data") or {}).get("ocr") or {}
+    check("FR-RESUME-05 普通导入 TXT 的识别方式为本地读取", r.get("code") == 0 and meta.get("engine") == "txt", meta)
+    # OCR 入口上传同一份文字版 PDF：入口语义是「强制识别」，不再读取文字层
+    _, r = upload("导入测试.pdf", pdf, token, "?ocr=true")
+    msg = r.get("message", "") or ""
+    # 规则模式下 OCR 不可用：后端明确拒绝并给出原因，属环境限制而非缺陷
+    if r.get("code") == 1 and ("扫描件识别需要视觉模型" in msg or "扫描件识别已关闭" in msg):
+        check("FR-RESUME-05 OCR 入口在 OCR 不可用时给出明确原因", "OCR" in msg, msg)
+        print("SKIP FR-RESUME-05 OCR 入口真机识别用例：服务未以 AI 模式启动（" + msg[:40] + "）")
+    # AI 模式：应强制走 OCR，返回模型名与识别页数
+    else:
+        meta = (r.get("data") or {}).get("ocr") or {}
+        check("FR-RESUME-05 OCR 入口强制识别 PDF 并返回模型与页数",
+              r.get("code") == 0 and meta.get("requested") is True and meta.get("used") is True
+              and meta.get("engine") == "ocr" and int(meta.get("pages") or 0) >= 1 and meta.get("model"), meta)
+    # OCR 能力状态接口：可用性、开关、模型、页数与原因；不含密钥
+    _, r = call("GET", "/api/resumes/ocr/status", None, token)
+    st = r.get("data") or {}
+    check("FR-RESUME-05 OCR 状态接口返回可用性与原因（不含密钥）",
+          r.get("code") == 0 and isinstance(st.get("available"), bool) and isinstance(st.get("enabled"), bool)
+          and bool(st.get("message")) and "apiKey" not in st and "endpoint" not in st, st)
+    # 未登录访问 OCR 状态接口同样被拦截
+    status, r = call("GET", "/api/resumes/ocr/status", None)
+    check("FR-RESUME-05 OCR 状态接口需登录", status == 401, (status, r))
 
     # PNG 头正确但内容非法（后接垃圾字节）
     _, r = upload("伪造.png", b"\x89ABC" + b"x" * 100, token)

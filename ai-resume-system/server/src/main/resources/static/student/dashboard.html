@@ -62,6 +62,7 @@
       </div>
       <div class="page-actions">
         <a class="btn btn-outline" href="resume-edit.html"><span data-icon="plus"></span>新建简历</a>
+        <a class="btn btn-outline" href="resume-edit.html?entry=ocr" title="图片简历或扫描件：交给视觉模型识别文字"><span data-icon="scan-line"></span>OCR 识别</a>
         <a class="btn btn-primary" href="analysis.html"><span data-icon="sparkles"></span>发起新分析</a>
       </div>
     </div>
@@ -135,9 +136,10 @@
             </div>
           </div>
           <div class="card-body">
-            <!-- 三个入口按使用顺序排列：先建简历、再录岗位、最后发起分析 -->
+            <!-- 入口按使用顺序排列：先建简历（或 OCR 导入图片简历）、再录岗位、最后发起分析 -->
             <div class="stack" style="gap:9px">
               <a class="btn btn-outline btn-block" href="resume-edit.html"><span data-icon="file-plus"></span>新建简历</a>
+              <a class="btn btn-outline btn-block" href="resume-edit.html?entry=ocr"><span data-icon="scan-line"></span>OCR 识别简历</a>
               <a class="btn btn-outline btn-block" href="jobs.html"><span data-icon="briefcase"></span>录入岗位</a>
               <a class="btn btn-primary btn-block" href="analysis.html"><span data-icon="sparkles"></span>发起分析</a>
             </div>

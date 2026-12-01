@@ -972,3 +972,32 @@ button { font-family: inherit; }
   border-top: 1px solid var(--border);
   font-size: 11.5px; color: var(--ink-faint); line-height: 1.5;
 }
+
+/* ============================================================
+   OCR 识别入口（FR-RESUME-05，v2.8）：拖放区 + 状态提示
+   ============================================================ */
+/* 虚线拖放区：点击或拖入图片/扫描件后交给视觉模型识别；键盘可达 */
+.ocr-drop {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  gap: 8px; padding: 26px 20px 22px;
+  border: 1.5px dashed #B9CFC3; border-radius: var(--radius-md);
+  background: var(--pine-50); cursor: pointer;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.ocr-drop:hover, .ocr-drop:focus-visible { border-color: var(--pine-500); background: #EAF3EE; outline: none; }
+.ocr-drop.dragover { border-color: var(--pine-500); background: var(--pine-100); box-shadow: 0 0 0 4px rgba(46, 107, 87, .12); }
+.ocr-drop.is-busy { pointer-events: none; opacity: .7; }
+/* 左上角扫描图标 */
+.ocr-drop-icon { display: inline-flex; width: 40px; height: 40px; align-items: center; justify-content: center;
+  border-radius: 12px; background: #fff; color: var(--pine-700); box-shadow: var(--glass-shadow); }
+.ocr-drop-icon svg { width: 22px; height: 22px; }
+.ocr-drop-title { font-size: 14px; font-weight: 600; color: var(--ink); }
+.ocr-drop-text { font-size: 12.5px; color: var(--ink-sub); line-height: 1.65; max-width: 560px; }
+/* 状态行：OCR 可用 / 未启用，用标签 + 文案说明原因 */
+.ocr-drop-hint { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
+  font-size: 12px; color: var(--ink-sub); line-height: 1.6; max-width: 620px; }
+.ocr-drop-hint .tag { display: inline-flex; }
+.ocr-drop-hint.is-unavailable { color: #7A5216; }
+.ocr-drop .btn { margin-top: 4px; }
+/* 弹窗内的「识别方式」行：让用户知道文字从哪来 */
+.ocr-engine-tag { display: inline-flex; margin-right: 8px; }

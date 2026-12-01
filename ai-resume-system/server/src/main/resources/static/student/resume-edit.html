@@ -95,10 +95,12 @@
         <h1 class="page-title" id="editTitle">新建简历</h1>
         <p class="page-sub">必填项用于生成结构化分析输入。</p>
       </div>
-      <!-- 页头操作：导入（隐藏的 file input + 可见按钮代理）、取消、保存 -->
+      <!-- 页头操作：导入（隐藏的 file input + 可见按钮代理）、OCR 识别（独立入口 + 独立 input）、取消、保存 -->
       <div class="page-actions">
         <button class="btn btn-outline" type="button" id="importBtn"><span data-icon="file-plus"></span>从文件导入</button>
         <input type="file" id="importFile" accept=".pdf,.docx,.doc,.txt,.png,.jpg,.jpeg" hidden>
+        <button class="btn btn-outline" type="button" id="ocrBtn" title="图片简历或扫描件：交给视觉模型识别文字"><span data-icon="scan-line"></span>OCR 识别</button>
+        <input type="file" id="ocrFile" accept=".png,.jpg,.jpeg,.pdf" hidden>
         <a class="btn btn-outline" href="resumes.html">取消</a>
         <button class="btn btn-primary" type="button" id="saveBtn"><span data-icon="check"></span>保存简历</button>
       </div>
@@ -106,6 +108,19 @@
 
     <!-- 敏感信息提醒容器：保存后由 renderSensitive() 写入告警条，无命中则清空 -->
     <div id="sensitiveBox" class="mt-16"></div>
+
+    <!-- OCR 识别入口（FR-RESUME-05）：从「OCR 识别」链接进入时展示拖放区；页头按钮可随时触发同一流程 -->
+    <div class="card hidden" id="ocrZone">
+      <div class="card-body">
+        <div class="ocr-drop" id="ocrDrop" role="button" tabindex="0" aria-label="选择或拖入图片、扫描件进行 OCR 识别">
+          <span class="ocr-drop-icon" data-icon="scan-line"></span>
+          <div class="ocr-drop-title">OCR 识别：把图片简历或扫描件变成可编辑草稿</div>
+          <div class="ocr-drop-text">支持 PNG / JPG 图片与 PDF 扫描件，单个文件不超过 5MB；文字由视觉模型识别得到，先预览、再确认填入表单，不会直接保存。</div>
+          <div class="ocr-drop-hint" id="ocrStatusHint">正在检测 OCR 服务状态…</div>
+          <button class="btn btn-primary" type="button" id="ocrPickBtn"><span data-icon="scan-line"></span>选择图片或扫描件</button>
+        </div>
+      </div>
+    </div>
 
     <!-- 加载态占位：编辑已有简历时先显示，数据到达后隐藏 -->
     <div class="card" id="editLoading">
@@ -339,6 +354,12 @@
     const saveAnalyzeBtn = $('saveAnalyzeBtn'); // 保存并去分析按钮
     const importBtn = $('importBtn'); // 导入按钮（代理隐藏的 file input）
     const importFile = $('importFile'); // 隐藏的文件选择框
+    const ocrBtn = $('ocrBtn'); // OCR 识别按钮（独立入口，代理 #ocrFile）
+    const ocrFile = $('ocrFile'); // OCR 专用文件选择框：只接受图片与 PDF
+    const ocrZone = $('ocrZone'); // OCR 拖放区卡片（从「OCR 识别」链接进入时展示）
+    const ocrDrop = $('ocrDrop'); // 拖放区本体
+    const ocrPickBtn = $('ocrPickBtn'); // 拖放区内的选择按钮
+    const ocrStatusHint = $('ocrStatusHint'); // OCR 服务状态提示
     const resumeName = $('resumeName'); // 简历名称
     const fullName = $('fullName'); // 姓名
     const jobTarget = $('jobTarget'); // 求职意向
@@ -362,6 +383,11 @@
 
     let editingId = App.param('id') || ''; // URL 上的 id：有值即编辑模式，无值为新建
     let saving = false; // 保存进行中标记，防止重复提交
+    // 两套扩展名白名单：普通导入接受 Word/文本；OCR 入口只接受图片与 PDF（Word 没有像素，识别无意义）
+    const IMPORT_EXTS = ['pdf', 'docx', 'doc', 'txt', 'png', 'jpg', 'jpeg'];
+    const OCR_EXTS = ['png', 'jpg', 'jpeg', 'pdf'];
+    const ocrEntry = App.param('entry') === 'ocr'; // 从「OCR 识别」链接进入：展开拖放区并把注意力引到入口
+    let ocrStatus = null; // OCR 服务状态缓存：{ available, enabled, model, maxPages, message }
 
     // 在一行卡片内按字段名取控件
     const fieldOf = (row, name) => row.querySelector(`[data-field="${name}"]`);
@@ -670,16 +696,37 @@
       form.scrollIntoView({ behavior: 'smooth', block: 'start' }); // 滚回表单顶部，引导逐项核对
     }
 
-    // 打开导入结果预览弹窗：展示解析字段、项目列表、告警与原文预览
-    function openImportModal(d) {
+    // 识别方式说明行：告诉用户这段文字从哪来（OCR / PDF 文字层 / 本地解析），OCR 入口下必须展示
+    function ocrMetaRow(d, ocrMode) {
+      const o = d.ocr || {};
+      const labels = { ocr: '视觉模型 OCR 识别', 'text-layer': 'PDF 文字层直接提取', docx: 'DOCX 本地解析', doc: 'DOC 本地解析', txt: 'TXT 本地读取' };
+      const engine = o.engine || 'unknown';
+      const cls = engine === 'ocr' ? 'tag-info' : 'tag-neutral';
+      let detail = '';
+      if (engine === 'ocr') detail = `模型 ${o.model || '—'} · 识别 ${o.pages || 1} 页`;
+      else if (engine === 'text-layer') detail = `检查 ${o.pages || 0} 页 · 未调用 OCR`;
+      else detail = '未调用 OCR';
+      return `<div class="kv-row"><span class="kv-key">识别方式</span><span class="kv-val"><span class="tag ${cls} ocr-engine-tag">${labels[engine] || engine}</span>${App.esc(detail)}</span></div>`;
+    }
+
+    // 打开导入结果预览弹窗：展示识别方式（OCR 入口）、解析字段、项目列表、告警与原文预览
+    function openImportModal(d, { ocr = false } = {}) {
       const projects = d.projects || [];
       const warnings = d.warnings || [];
+      // OCR 入口用醒目的信息横幅说明「文字来自模型识别」，普通导入不放
+      const ocrBanner = ocr ? `
+          <div class="banner banner--info">
+            <span data-icon="scan-line"></span>
+            <div><strong>以下内容由视觉模型识别得到</strong><div class="small mt-8">姓名、手机号、邮箱等短字段最容易识别错，请与原件逐一核对；教育经历需在表单中手动补充。</div></div>
+          </div>` : '';
       const m = App.modal({
-        title: '导入简历草稿',
-        sub: `${d.fileName || '文件'} · 解析 ${d.textLength || 0} 字`,
+        title: ocr ? 'OCR 识别结果' : '导入简历草稿',
+        sub: `${d.fileName || '文件'} · ${d.textLength || 0} 字${ocr ? ' · 请逐项核对识别文字' : ''}`,
         wide: true,
         body: `
-          <div class="kv">
+          ${ocrBanner}
+          <div class="kv${ocr ? ' mt-16' : ''}">
+            ${ocr ? ocrMetaRow(d, ocr) : ''}
             ${importRow('姓名', d.personName)}
             ${importRow('求职意向', d.target)}
             ${importRow('手机号', d.phone)}
@@ -704,7 +751,7 @@
             <div><strong>请核对后再保存</strong><div class="small mt-8">${warnings.map((w) => App.esc(w)).join('<br>')}</div></div>
           </div>
           <details class="mt-16">
-            <summary class="small strong" style="cursor:pointer">查看解析文本预览</summary>
+            <summary class="small strong" style="cursor:pointer">查看识别文本预览</summary>
             <pre class="small muted" style="white-space:pre-wrap;max-height:220px;overflow:auto;margin-top:8px">${App.esc(d.textPreview || '')}</pre>
           </details>`,
         footer: `<button class="btn btn-ghost" type="button" data-act="cancel">取消</button>
@@ -718,53 +765,110 @@
       });
     }
 
-    // 处理导入文件：先做格式与体积校验，再上传解析
-    async function handleImport(file) {
+    // 处理导入文件：先做格式与体积校验，再上传解析；ocrMode=true 走 OCR 入口（只收图片与 PDF）
+    async function handleImport(file, ocrMode = false) {
       if (!file) return;
       const ext = (file.name.split('.').pop() || '').toLowerCase(); // 取扩展名并转小写
-      if (!['pdf', 'docx', 'doc', 'txt', 'png', 'jpg', 'jpeg'].includes(ext)) {
-        App.toast('仅支持 PDF、DOCX、DOC、TXT 与图片（PNG/JPG）格式', 'error');
+      const allowed = ocrMode ? OCR_EXTS : IMPORT_EXTS;
+      if (!allowed.includes(ext)) {
+        App.toast(ocrMode
+          ? 'OCR 识别仅支持图片（PNG/JPG）与 PDF 扫描件；Word/TXT 请用「从文件导入」'
+          : '仅支持 PDF、DOCX、DOC、TXT 与图片（PNG/JPG）格式', 'error');
         return;
       }
       if (file.size > 5 * 1024 * 1024) {
         App.toast('文件不能超过 5MB', 'error');
         return;
       }
-      const old = importBtn.innerHTML; // 备份按钮文案，解析结束后还原
-      importBtn.disabled = true;
-      importBtn.innerHTML = '<span class="spinner"></span>解析中';
-      // 扫描件 OCR 可能耗时较久，展示已用时长，避免用户以为页面卡死
+      // 按入口选择要「变忙」的按钮：OCR 入口用 OCR 按钮，普通导入用导入按钮
+      const btn = ocrMode ? ocrBtn : importBtn;
+      const busyText = ocrMode ? '识别中' : '解析中';
+      const old = btn.innerHTML; // 备份按钮文案，解析结束后还原
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span>${busyText}`;
+      if (ocrDrop) ocrDrop.classList.add('is-busy'); // 拖放区同步置忙，避免重复拖入
+      // 扫描件 OCR 可能耗时较久（多页 1~2 分钟），展示已用时长，避免用户以为页面卡死
       const startedAt = Date.now();
       const tick = setInterval(() => {
-        importBtn.innerHTML = '<span class="spinner"></span>解析中 '
-          + Math.round((Date.now() - startedAt) / 1000) + 's';
+        btn.innerHTML = `<span class="spinner"></span>${busyText} ${Math.round((Date.now() - startedAt) / 1000)}s`;
       }, 1000);
       let res;
       try {
-        res = await Api.Resume.importFile(file);
+        res = await Api.Resume.importFile(file, { ocr: ocrMode }); // 入口标识随查询串传给后端
       } finally {
         // 无论成功失败都要停表、恢复按钮、清空 input，否则同一文件无法再次选择
         clearInterval(tick);
-        importBtn.disabled = false;
-        importBtn.innerHTML = old;
-        App.renderIcons(importBtn);
-        importFile.value = '';
+        btn.disabled = false;
+        btn.innerHTML = old;
+        App.renderIcons(btn);
+        (ocrMode ? ocrFile : importFile).value = '';
+        if (ocrDrop) ocrDrop.classList.remove('is-busy');
       }
       if (res.code !== 0) {
+        // OCR 不可用等原因较长，给足阅读时间
         App.toast(res.message, 'error');
         return;
       }
       if (editingId) {
         // 编辑已有简历时，导入会覆盖部分字段，先明确告知并二次确认
         const go = await App.confirm({
-          title: '覆盖当前表单？',
-          text: '导入结果会覆盖当前已填写的姓名、联系方式、简介、技能与项目，未保存的修改将丢失。',
-          okText: '继续导入',
+          title: ocrMode ? '用识别结果覆盖当前表单？' : '覆盖当前表单？',
+          text: '结果会覆盖当前已填写的姓名、联系方式、简介、技能与项目，未保存的修改将丢失。',
+          okText: ocrMode ? '继续填入' : '继续导入',
           danger: true
         });
         if (!go) return;
       }
-      openImportModal(res.data);
+      openImportModal(res.data, { ocr: ocrMode });
+    }
+
+    // 读取 OCR 服务状态并渲染到拖放区：可用则展示模型与页数上限；不可用则说明原因（仍允许尝试，后端会给出具体提示）
+    async function loadOcrStatus() {
+      try {
+        const res = await Api.Resume.ocrStatus();
+        ocrStatus = res.code === 0 && res.data ? res.data : null;
+      } catch (err) {
+        ocrStatus = null; // 网络异常：按未知处理
+      }
+      if (!ocrStatusHint) return;
+      if (!ocrStatus) {
+        ocrStatusHint.className = 'ocr-drop-hint';
+        ocrStatusHint.innerHTML = '<span class="tag tag-neutral">OCR 状态未知</span>可先尝试上传，服务端会给出具体原因';
+        return;
+      }
+      if (ocrStatus.available) {
+        ocrStatusHint.className = 'ocr-drop-hint';
+        ocrStatusHint.innerHTML = `<span class="tag tag-success">OCR 可用</span>视觉模型 ${App.esc(ocrStatus.model || '')} · 最多识别 ${App.esc(String(ocrStatus.maxPages || 3))} 页 · 多页扫描件约需 10~60 秒`;
+      } else {
+        ocrStatusHint.className = 'ocr-drop-hint is-unavailable';
+        ocrStatusHint.innerHTML = `<span class="tag tag-warn">OCR 未启用</span>${App.esc(ocrStatus.message || '')}`;
+      }
+    }
+
+    // OCR 拖放区：点击任意处（按钮除外）与按 Enter/空格都打开文件选择
+    function bindOcrZone() {
+      if (!ocrZone) return;
+      if (ocrEntry) ocrZone.classList.remove('hidden'); // 从 OCR 链接进入时展开拖放区
+      loadOcrStatus();
+      if (!ocrDrop) return;
+      ocrDrop.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return; // 内部按钮自己处理
+        ocrFile.click();
+      });
+      ocrDrop.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ocrFile.click(); }
+      });
+      // 拖放：阻止浏览器默认打开文件，并高亮拖入态
+      ['dragenter', 'dragover'].forEach((ev) => ocrDrop.addEventListener(ev, (e) => {
+        e.preventDefault(); ocrDrop.classList.add('dragover');
+      }));
+      ['dragleave', 'drop'].forEach((ev) => ocrDrop.addEventListener(ev, (e) => {
+        e.preventDefault(); ocrDrop.classList.remove('dragover');
+      }));
+      ocrDrop.addEventListener('drop', (e) => {
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handleImport(file, true);
+      });
     }
 
     // 用后端返回的简历数据回填整个表单
@@ -817,6 +921,11 @@
     // 导入：点击可见按钮时转发到隐藏的 file input
     importBtn.addEventListener('click', () => importFile.click());
     importFile.addEventListener('change', () => handleImport(importFile.files[0]));
+    // OCR 识别入口（FR-RESUME-05）：独立按钮 + 独立 input，只接受图片与 PDF，统一走 handleImport(file, true)
+    ocrBtn.addEventListener('click', () => ocrFile.click());
+    ocrPickBtn.addEventListener('click', () => ocrFile.click());
+    ocrFile.addEventListener('change', () => handleImport(ocrFile.files[0], true));
+    bindOcrZone(); // 状态提示 + 拖放事件；从「OCR 识别」链接进入时展开拖放区
 
     // 新增行
     addEduBtn.addEventListener('click', () => addEduRow({}));

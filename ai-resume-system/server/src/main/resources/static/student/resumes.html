@@ -71,6 +71,7 @@
         <p class="page-sub">每份简历对应一个求职方向，版本可追溯。</p>
       </div>
       <div class="page-actions">
+        <a class="btn btn-outline" href="resume-edit.html?entry=ocr" title="图片简历或扫描件：交给视觉模型识别文字"><span data-icon="scan-line"></span>OCR 识别</a>
         <a class="btn btn-primary" href="resume-edit.html"><span data-icon="plus"></span>新建简历</a>
       </div>
     </div>
@@ -269,7 +270,10 @@
           <div class="empty-icon" data-icon="file-plus"></div>
           <div class="empty-title">还没有简历</div>
           <div class="empty-text">先建立一份结构化简历，才能针对岗位发起分析</div>
-          <a class="btn btn-primary" href="resume-edit.html"><span data-icon="plus"></span>新建简历</a>
+          <div class="row" style="gap:10px;justify-content:center;flex-wrap:wrap">
+            <a class="btn btn-primary" href="resume-edit.html"><span data-icon="plus"></span>新建简历</a>
+            <a class="btn btn-outline" href="resume-edit.html?entry=ocr"><span data-icon="scan-line"></span>用 OCR 导入图片简历</a>
+          </div>
         </div>`;
       App.renderIcons(grid);
     }

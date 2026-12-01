@@ -33,6 +33,7 @@ import org.xml.sax.helpers.DefaultHandler;
  * 只做「提取 + 启发式识别」，不直接入库；识别不确定的字段通过 warnings 交给学生确认。
  * 安全约束：扩展名白名单、校验文件头、限制 5MB 与解压后大小、XML 禁用 DTD/外部实体。
  * 扫描件与图片走多模态 OCR（{@link ResumeOcrService}），文字版文件优先用本地解析。
+ * v2.8 起增加「OCR 识别」入口：{@code ocr=true} 时 PDF 与图片一律交给模型识别，并在返回中说明文字来源。
  */
 @Service // 导入服务：负责格式判定、文本抽取与草稿启发式识别
 public class ResumeImportService {
@@ -40,6 +41,8 @@ public class ResumeImportService {
     private static final int MAX_TEXT_CHARS = 20000; // 参与解析的正文上限，超长部分截断
     private static final int MAX_PREVIEW_CHARS = 600; // 返回给前端预览的字符数
     private static final int MAX_DOCX_XML_BYTES = 8 * 1024 * 1024; // 解压后正文 XML 上限，防压缩炸弹
+    /** OCR 入口接受的扩展名：图片与 PDF；Word/文本文件没有像素，识别无意义。 */
+    private static final Set<String> OCR_EXTS = Set.of("pdf", "png", "jpg", "jpeg");
 
     private final ResumeOcrService ocrService; // 扫描件与图片的识别能力
 
@@ -48,8 +51,108 @@ public class ResumeImportService {
         this.ocrService = ocrService; // 保存引用
     }
 
-    /** 文本抽取结果：notes 非空时合并进 warnings（如 OCR 提示）。 */
-    private record Extracted(String text, List<String> notes) {}
+    /**
+     * 文字来源说明（FR-RESUME-05）：engine 取 ocr / text-layer / docx / doc / txt；
+     * ocrUsed 表示文字由模型识别得到；pages 为 OCR 实际识别页数（图片为 1）；model 为识别所用模型。
+     */
+    public record Meta(String engine, boolean ocrUsed, int pages, String model) {}
+
+    /** 文本抽取结果：notes 非空时合并进 warnings（如 OCR 提示）；meta 描述文字是怎么来的。 */
+    private record Extracted(String text, List<String> notes, Meta meta) {}
+
+    /** 普通「从文件导入」入口：文字版文件本地解析，图片与无文字层的扫描件自动转 OCR。 */
+    public Map<String, Object> parse(MultipartFile file) {
+        return parse(file, false); // 不要求 OCR
+    }
+
+    /**
+     * 导入主流程：读文件 → 判格式 → 抽文本 → 归一化 → 识别字段 → 组装返回。
+     * @param ocrRequested true 表示来自前端「OCR 识别」入口：PDF 与图片一律走模型识别（跳过文字层），
+     *                    可覆盖「PDF 文字层乱码」等需要强制识别的场景；Word/文本文件直接拒绝。
+     */
+    public Map<String, Object> parse(MultipartFile file, boolean ocrRequested) {
+        byte[] bytes = readBytes(file); // 读取并校验大小
+        String fileName = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().trim(); // 原文件名，前端展示用
+        String ext = extensionOf(fileName); // 取小写扩展名
+        // 文件头纠错：Word「另存为」时偶有扩展名与实际格式不符（.doc 实为 docx 或相反）
+        if (("doc".equals(ext) || "docx".equals(ext)) && bytes.length > 8) {
+            boolean ole2 = isOle2(bytes); // 老版二进制 Word 的文件头
+            boolean zip = bytes[0] == 'P' && bytes[1] == 'K'; // 新版 docx 本质是 zip，以 PK 开头
+            if (ole2 && "docx".equals(ext)) ext = "doc"; // 头是 OLE2 但扩展名写 docx：按 doc 处理
+            else if (zip && "doc".equals(ext)) ext = "docx"; // 头是 zip 但扩展名写 doc：按 docx 处理
+        }
+        if (!Set.of("pdf", "docx", "doc", "txt", "png", "jpg", "jpeg").contains(ext)) {
+            throw new BizException("仅支持 PDF、DOCX、DOC、TXT 与图片（PNG/JPG）格式的简历文件"); // 白名单之外的格式一律拒绝
+        }
+        if (ocrRequested && !OCR_EXTS.contains(ext)) {
+            throw new BizException("OCR 识别仅支持图片（PNG/JPG）与 PDF 扫描件，Word/文本文件请使用「从文件导入」"); // OCR 入口的格式边界
+        }
+
+        final String fext = ext; // lambda 内需要 effectively final
+        Extracted extracted = switch (fext) { // 按扩展名分发到对应的抽取实现
+            case "pdf" -> extractPdf(bytes, ocrRequested); // PDF：普通导入先试文字层、必要时转 OCR；OCR 入口直接识别
+            case "docx" -> extractDocx(bytes); // DOCX：解 zip 读正文 XML
+            case "doc" -> extractDoc(bytes); // DOC：POI HWPF 抽取
+            case "png", "jpg", "jpeg" -> extractImage(bytes, fext); // 图片：走多模态 OCR
+            default -> new Extracted(decodeText(bytes), List.of(), new Meta("txt", false, 0, null)); // 其余（txt）：按文本解码
+        };
+        String text = normalize(extracted.text()); // 统一换行、空白与不可见字符
+        if (text.length() < 20) {
+            throw new BizException("未能从文件中提取到有效文字，请确认文件内容或改用手动填写"); // 太短说明没抽到正文
+        }
+        boolean truncated = text.length() > MAX_TEXT_CHARS; // 是否发生截断
+        if (truncated) text = text.substring(0, MAX_TEXT_CHARS); // 只保留前 2 万字参与识别
+
+        List<String> warnings = new ArrayList<>(); // 需要提醒用户确认的内容
+        Draft draft = buildDraft(text, warnings); // 启发式识别各字段
+        // OCR 等附加提示置于最前，确保用户先看到
+        if (extracted.notes() != null && !extracted.notes().isEmpty()) {
+            warnings.addAll(0, extracted.notes()); // 插到列表最前面
+        }
+        warnings.add("导入结果为草稿：请逐项核对姓名、求职意向、联系方式后再保存"); // 固定提示：结果需人工确认
+        warnings.add("教育经历不会自动识别，请在表单中补充"); // 固定提示：教育经历需手填
+        if (truncated) warnings.add("简历文字超过 2 万字，仅解析前 2 万字"); // 截断时要告知
+
+        Map<String, Object> data = new LinkedHashMap<>(); // 返回给前端的数据
+        data.put("fileName", fileName); // 原文件名
+        data.put("fileType", fext); // 实际判定的类型（可能与扩展名不同）
+        data.put("textLength", text.length()); // 参与解析的文本长度
+        data.put("personName", draft.personName); // 识别出的姓名
+        data.put("target", draft.target); // 识别出的求职意向
+        data.put("phone", draft.phone); // 识别出的手机号
+        data.put("email", draft.email); // 识别出的邮箱
+        data.put("summary", draft.summary); // 识别出的自我评价
+        data.put("skills", draft.skills); // 识别出的技能
+        data.put("projects", draft.projects); // 识别出的项目经历
+        data.put("warnings", warnings); // 全部提醒
+        data.put("textPreview", text.substring(0, Math.min(MAX_PREVIEW_CHARS, text.length()))); // 截取预览，供用户判断解析是否正确
+        data.put("ocr", ocrInfo(ocrRequested, extracted.meta())); // 文字来源说明（供 OCR 入口展示识别方式）
+        return data; // 返回草稿，不写库
+    }
+
+    /** OCR 能力状态（FR-RESUME-05 入口用）：只返回开关、模型名、页数上限与原因，不含密钥与网关地址。 */
+    public Map<String, Object> ocrStatus() {
+        boolean available = ocrService.isAvailable(); // 开关 + 网关配置同时满足才可用
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("available", available); // 是否可识别
+        m.put("enabled", ocrService.isEnabled()); // 开关是否打开（与「模型未配置」区分）
+        m.put("model", ocrService.modelName()); // 多模态模型名
+        m.put("maxPages", ocrService.maxPages()); // 最多识别页数
+        m.put("message", available ? "OCR 可用：图片与扫描件将由多模态模型识别" : ocrService.unavailableMessage()); // 原因或可用说明
+        return m;
+    }
+
+    // 组装返回给前端的文字来源说明
+    private Map<String, Object> ocrInfo(boolean requested, Meta meta) {
+        Map<String, Object> ocr = new LinkedHashMap<>();
+        ocr.put("requested", requested); // 是否来自 OCR 入口
+        ocr.put("available", ocrService.isAvailable()); // 当前是否具备识别能力
+        ocr.put("used", meta.ocrUsed()); // 本次文字是否来自模型识别
+        ocr.put("engine", meta.engine()); // ocr / text-layer / docx / doc / txt
+        ocr.put("pages", meta.pages()); // OCR 识别页数（图片为 1，非 OCR 为 0 或检查页数）
+        ocr.put("model", meta.ocrUsed() ? meta.model() : null); // 模型名只在识别时返回
+        return ocr;
+    }
 
     // 手机号：前后不能紧邻数字，避免从更长的数字串中截取
     private static final Pattern PHONE = Pattern.compile("(?<!\\d)(1[3-9]\\d{9})(?!\\d)");
@@ -85,62 +188,6 @@ public class ResumeImportService {
         public List<Map<String, String>> projects = new ArrayList<>(); // 项目/实习经历
     }
 
-    // 导入主流程：读文件 → 判格式 → 抽文本 → 归一化 → 识别字段 → 组装返回
-    public Map<String, Object> parse(MultipartFile file) {
-        byte[] bytes = readBytes(file); // 读取并校验大小
-        String fileName = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().trim(); // 原文件名，前端展示用
-        String ext = extensionOf(fileName); // 取小写扩展名
-        // 文件头纠错：Word「另存为」时偶有扩展名与实际格式不符（.doc 实为 docx 或相反）
-        if (("doc".equals(ext) || "docx".equals(ext)) && bytes.length > 8) {
-            boolean ole2 = isOle2(bytes); // 老版二进制 Word 的文件头
-            boolean zip = bytes[0] == 'P' && bytes[1] == 'K'; // 新版 docx 本质是 zip，以 PK 开头
-            if (ole2 && "docx".equals(ext)) ext = "doc"; // 头是 OLE2 但扩展名写 docx：按 doc 处理
-            else if (zip && "doc".equals(ext)) ext = "docx"; // 头是 zip 但扩展名写 doc：按 docx 处理
-        }
-        if (!Set.of("pdf", "docx", "doc", "txt", "png", "jpg", "jpeg").contains(ext)) {
-            throw new BizException("仅支持 PDF、DOCX、DOC、TXT 与图片（PNG/JPG）格式的简历文件"); // 白名单之外的格式一律拒绝
-        }
-
-        Extracted extracted = switch (ext) { // 按扩展名分发到对应的抽取实现
-            case "pdf" -> extractPdf(bytes); // PDF：先试文字层，必要时转 OCR
-            case "docx" -> extractDocx(bytes); // DOCX：解 zip 读正文 XML
-            case "doc" -> extractDoc(bytes); // DOC：POI HWPF 抽取
-            case "png", "jpg", "jpeg" -> extractImage(bytes, ext); // 图片：走多模态 OCR
-            default -> new Extracted(decodeText(bytes), List.of()); // 其余（txt）：按文本解码
-        };
-        String text = normalize(extracted.text()); // 统一换行、空白与不可见字符
-        if (text.length() < 20) {
-            throw new BizException("未能从文件中提取到有效文字，请确认文件内容或改用手动填写"); // 太短说明没抽到正文
-        }
-        boolean truncated = text.length() > MAX_TEXT_CHARS; // 是否发生截断
-        if (truncated) text = text.substring(0, MAX_TEXT_CHARS); // 只保留前 2 万字参与识别
-
-        List<String> warnings = new ArrayList<>(); // 需要提醒用户确认的内容
-        Draft draft = buildDraft(text, warnings); // 启发式识别各字段
-        // OCR 等附加提示置于最前，确保用户先看到
-        if (extracted.notes() != null && !extracted.notes().isEmpty()) {
-            warnings.addAll(0, extracted.notes()); // 插到列表最前面
-        }
-        warnings.add("导入结果为草稿：请逐项核对姓名、求职意向、联系方式后再保存"); // 固定提示：结果需人工确认
-        warnings.add("教育经历不会自动识别，请在表单中补充"); // 固定提示：教育经历需手填
-        if (truncated) warnings.add("简历文字超过 2 万字，仅解析前 2 万字"); // 截断时要告知
-
-        Map<String, Object> data = new LinkedHashMap<>(); // 返回给前端的数据
-        data.put("fileName", fileName); // 原文件名
-        data.put("fileType", ext); // 实际判定的类型（可能与扩展名不同）
-        data.put("textLength", text.length()); // 参与解析的文本长度
-        data.put("personName", draft.personName); // 识别出的姓名
-        data.put("target", draft.target); // 识别出的求职意向
-        data.put("phone", draft.phone); // 识别出的手机号
-        data.put("email", draft.email); // 识别出的邮箱
-        data.put("summary", draft.summary); // 识别出的自我评价
-        data.put("skills", draft.skills); // 识别出的技能
-        data.put("projects", draft.projects); // 识别出的项目经历
-        data.put("warnings", warnings); // 全部提醒
-        data.put("textPreview", text.substring(0, Math.min(MAX_PREVIEW_CHARS, text.length()))); // 截取预览，供用户判断解析是否正确
-        return data; // 返回草稿，不写库
-    }
-
     /* ---------------- 文件读取与校验 ---------------- */
 
     // 读取上传内容并做大小与空值校验
@@ -164,10 +211,21 @@ public class ResumeImportService {
         return dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT); // 只取点后部分并转小写
     }
 
-    // PDF 抽取：先按文字层取文本，整份接近空白则判定为扫描件并转 OCR
-    private Extracted extractPdf(byte[] bytes) {
+    // PDF 抽取：普通导入先按文字层取文本，整份接近空白则判定为扫描件并转 OCR；OCR 入口跳过文字层直接识别
+    private Extracted extractPdf(byte[] bytes, boolean forceOcr) {
         if (bytes.length < 4 || bytes[0] != '%' || bytes[1] != 'P' || bytes[2] != 'D' || bytes[3] != 'F') {
             throw new BizException("文件不是有效的 PDF，请检查后重试"); // 校验 %PDF 文件头
+        }
+        if (forceOcr) {
+            // OCR 入口：整份按扫描件处理，覆盖「文字层乱码 / 只有页眉有字」等需要强制识别的场景
+            if (!ocrService.isAvailable()) {
+                throw new BizException("OCR 识别不可用：" + ocrService.unavailableMessage()); // 不可用时给出可操作的原因
+            }
+            ResumeOcrService.OcrResult ocr = ocrService.recognizePdf(bytes); // 转交 OCR 逐页识别（加密、损坏由其报错）
+            List<String> notes = new ArrayList<>(); // 附加说明
+            notes.add("本 PDF 已按 OCR 模式识别（未读取文字层），请重点核对文字准确性"); // 提醒结果是识别得来
+            notes.addAll(ocr.notes()); // 合并 OCR 内部的提示（页数截断、部分失败等）
+            return new Extracted(ocr.text(), notes, new Meta("ocr", true, ocr.pages(), ocrService.modelName())); // 返回 OCR 文本与来源说明
         }
         String text; // 抽取出的正文
         int pageCount; // 总页数
@@ -206,13 +264,13 @@ public class ResumeImportService {
             List<String> notes = new ArrayList<>(); // 附加说明
             notes.add("本文件为扫描件，已通过 OCR 识别，请重点核对文字准确性"); // 提醒结果是识别得来
             notes.addAll(ocr.notes()); // 合并 OCR 内部的提示（页数截断、部分失败等）
-            return new Extracted(ocr.text(), notes); // 返回 OCR 文本
+            return new Extracted(ocr.text(), notes, new Meta("ocr", true, ocr.pages(), ocrService.modelName())); // 返回 OCR 文本
         }
         List<String> notes = new ArrayList<>(); // 文字版 PDF 的附加说明
         if (!blankPages.isEmpty()) {
             notes.add("第 " + joinPages(blankPages) + " 页未提取到文字（可能是扫描图），如内容缺失请补充录入"); // 部分页空白时提醒
         }
-        return new Extracted(text, notes); // 返回文字层抽到的正文
+        return new Extracted(text, notes, new Meta("text-layer", false, pageCount, null)); // 返回文字层抽到的正文
     }
 
     // DOCX 抽取：docx 是 zip 包，只读 word/document.xml
@@ -226,7 +284,7 @@ public class ResumeImportService {
                 if (!"word/document.xml".equals(entry.getName())) continue; // 只关心正文 XML
                 byte[] xml = zip.readNBytes(MAX_DOCX_XML_BYTES + 1); // 多读 1 字节用于判断是否超限
                 if (xml.length > MAX_DOCX_XML_BYTES) throw new BizException("文档内容过大，无法解析"); // 超限即拒绝，防压缩炸弹
-                return new Extracted(parseDocumentXml(xml), List.of()); // 解析正文并直接返回
+                return new Extracted(parseDocumentXml(xml), List.of(), new Meta("docx", false, 0, null)); // 解析正文并直接返回
             }
         } catch (BizException e) {
             throw e; // 保留业务提示
@@ -243,7 +301,7 @@ public class ResumeImportService {
         }
         try (HWPFDocument doc = new HWPFDocument(new ByteArrayInputStream(bytes))) {
             String text = new WordExtractor(doc).getText(); // 抽取纯文本
-            return new Extracted(text, List.of()); // 无附加说明
+            return new Extracted(text, List.of(), new Meta("doc", false, 0, null)); // 无附加说明
         } catch (EncryptedDocumentException e) {
             throw new BizException("DOC 已加密，无法解析，请解除密码后重试"); // 加密文档单独提示
         } catch (Exception e) {
@@ -261,7 +319,7 @@ public class ResumeImportService {
         List<String> notes = new ArrayList<>(); // 附加说明
         notes.add("本文件为图片简历，已通过 OCR 识别，请重点核对姓名、联系方式与技能"); // 提醒人工核对关键字段
         notes.addAll(ocr.notes()); // 合并 OCR 内部提示
-        return new Extracted(ocr.text(), notes); // 返回识别结果
+        return new Extracted(ocr.text(), notes, new Meta("ocr", true, ocr.pages(), ocrService.modelName())); // 返回识别结果与来源说明
     }
 
     // 判断是否为 OLE2 复合文档（老版 .doc / .xls 的通用文件头）

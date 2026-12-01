@@ -173,7 +173,7 @@ class ResumeImportServiceTest {
         // 设定：只有 MIME 为 image/jpeg 时才返回结果
         when(ocr.recognizeImage(any(), eq("image/jpeg")))
                 // 返回样例文本，无附加提示
-                .thenReturn(new ResumeOcrService.OcrResult(SAMPLE, List.of()));
+                .thenReturn(new ResumeOcrService.OcrResult(SAMPLE, List.of(), 1));
 
         // JPG 魔数：FF D8 FF E0
         byte[] jpeg = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0, 0, 0, 0, 0};
@@ -197,7 +197,7 @@ class ResumeImportServiceTest {
         // 只有 MIME 为 image/png 时返回
         when(ocr.recognizeImage(any(), eq("image/png")))
                 // 返回样例文本 + 一条附加提示
-                .thenReturn(new ResumeOcrService.OcrResult(SAMPLE, List.of("附加提示")));
+                .thenReturn(new ResumeOcrService.OcrResult(SAMPLE, List.of("附加提示"), 1));
 
         // PNG 魔数：89 50 4E 47 0D 0A 1A 0A
         byte[] png = new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
@@ -216,5 +216,87 @@ class ResumeImportServiceTest {
         List<String> warnings = (List<String>) d.get("warnings");
         // OCR 附加提示应合并进 warnings，前端要能看到
         assertTrue(warnings.contains("附加提示"), "OCR 附加提示应合并进 warnings: " + warnings);
+    }
+
+    // 图片导入的来源说明：engine=ocr、used=true、pages=1
+    @Test
+    @DisplayName("图片导入返回文字来源说明：ocr / used / 1 页")
+    @SuppressWarnings("unchecked")
+    void imageImportReportsOcrMeta() {
+        // OCR 替身：可用，返回样例文本
+        ResumeOcrService ocr = mock(ResumeOcrService.class);
+        when(ocr.isAvailable()).thenReturn(true); // 标记可用
+        when(ocr.modelName()).thenReturn("test-vision-model"); // 模型名
+        when(ocr.recognizeImage(any(), eq("image/png")))
+                .thenReturn(new ResumeOcrService.OcrResult(SAMPLE, List.of(), 1)); // 识别 1 页
+        // PNG 魔数
+        byte[] png = new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
+        MockMultipartFile f = new MockMultipartFile("file", "photo.png", "image/png", png);
+        // 走普通导入入口
+        Map<String, Object> d = service(ocr).parse(f);
+        // 取来源说明
+        Map<String, Object> meta = (Map<String, Object>) d.get("ocr");
+        // 图片必然来自 OCR
+        assertEquals("ocr", meta.get("engine"));
+        // used 为 true
+        assertEquals(Boolean.TRUE, meta.get("used"));
+        // 单张图片 1 页
+        assertEquals(1, meta.get("pages"));
+        // 模型名原样返回，供前端展示
+        assertEquals("test-vision-model", meta.get("model"));
+        // 普通入口 requested 应为 false
+        assertEquals(Boolean.FALSE, meta.get("requested"));
+    }
+
+    // OCR 入口对 Word/文本文件直接拒绝，提示改用普通导入
+    @Test
+    @DisplayName("OCR 入口拒绝 TXT：提示改用从文件导入")
+    void ocrEntryRejectsTextFile() {
+        // OCR 替身
+        ResumeOcrService ocr = mock(ResumeOcrService.class);
+        // 以 ocr=true 解析 TXT 应抛业务异常
+        BizException e = assertThrows(BizException.class, () -> service(ocr).parse(txt("简历.txt", SAMPLE), true));
+        // 提示要点明 OCR 与替代入口
+        assertTrue(e.getMessage().contains("OCR") && e.getMessage().contains("从文件导入"), e.getMessage());
+        // 不应调用 OCR
+        verify(ocr, never()).recognizePdf(any());
+    }
+
+    // 普通 TXT 导入的来源说明：本地解码，engine=txt 且未调用 OCR
+    @Test
+    @DisplayName("普通 TXT 导入返回来源说明：engine=txt 且未调用 OCR")
+    @SuppressWarnings("unchecked")
+    void txtImportReportsLocalEngine() {
+        // 解析 TXT
+        Map<String, Object> d = service(mock(ResumeOcrService.class)).parse(txt("简历.txt", SAMPLE));
+        // 取来源说明
+        Map<String, Object> meta = (Map<String, Object>) d.get("ocr");
+        // 本地解码
+        assertEquals("txt", meta.get("engine"));
+        // 未调用 OCR
+        assertEquals(Boolean.FALSE, meta.get("used"));
+        // 非识别时模型名为空
+        assertTrue(meta.get("model") == null);
+    }
+
+    // OCR 能力状态：只返回开关、模型、页数与原因，不含密钥
+    @Test
+    @DisplayName("OCR 状态接口返回可用性与原因")
+    void ocrStatusReportsAvailability() {
+        // OCR 不可用的替身
+        ResumeOcrService ocr = mock(ResumeOcrService.class);
+        when(ocr.isAvailable()).thenReturn(false); // 不可用
+        when(ocr.isEnabled()).thenReturn(true); // 开关打开
+        when(ocr.unavailableMessage()).thenReturn("扫描件识别需要视觉模型"); // 原因
+        // 取状态
+        Map<String, Object> s = service(ocr).ocrStatus();
+        // 不可用
+        assertEquals(Boolean.FALSE, s.get("available"));
+        // 开关状态原样返回
+        assertEquals(Boolean.TRUE, s.get("enabled"));
+        // 原因透传
+        assertEquals("扫描件识别需要视觉模型", s.get("message"));
+        // 不应出现密钥字段
+        assertTrue(!s.containsKey("apiKey") && !s.containsKey("endpoint"));
     }
 }

@@ -1,9 +1,16 @@
-/* 浏览器走查：Edge headless + CDP，验证登录、工作台、岗位匹配、敏感提醒、模拟面试、导入、对比、API 控制台 */
+/* 浏览器走查：Edge headless + CDP，验证登录、工作台、岗位匹配、敏感提醒、模拟面试、导入、OCR 识别入口、对比、API 控制台 */
 const { spawn } = require('child_process'); // 启动 Edge 子进程
 const fs = require('fs'); // 写截图与临时样例文件
 const path = require('path'); // 拼路径
 
-const EDGE = process.env.EDGE_PATH || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'; // 可用环境变量覆盖浏览器路径
+// 浏览器路径：优先环境变量，其次自动探测 Edge / Chrome（两者都支持 --headless=new 与 CDP）
+const EDGE_CANDIDATES = [
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'
+];
+const EDGE = process.env.EDGE_PATH || EDGE_CANDIDATES.find((p) => fs.existsSync(p)); // 可用环境变量覆盖浏览器路径
 const PROFILE = path.join(process.env.TEMP || '/tmp', 'edge-cdp-airesume-' + Date.now()); // 每次用独立临时配置目录，避免复用旧状态
 const PORT = 9333; // 调试端口，避开常用端口
 const BASE = 'http://localhost:8080'; // 被测服务地址
@@ -207,6 +214,43 @@ async function main() {
     skills: document.querySelector('#skillsInput').value
   })`); // 回读表单，确认真的填进去了
 
+  // 5b) OCR 识别入口（FR-RESUME-05，v2.8）：工作台/列表页有入口；编辑页展开拖放区并显示 OCR 状态；
+  //     上传扫描件后，AI 模式下出现「OCR 识别结果」弹窗，规则模式下后端明确拒绝、页面给出原因提示
+  await goto(BASE + '/student/resumes.html');
+  await waitFor(async () => await evaluate(`!!document.querySelector('a[href="resume-edit.html?entry=ocr"]')`), '列表页 OCR 入口');
+  out.ocrEntry = { listLink: true };
+  await goto(BASE + '/student/resume-edit.html?entry=ocr');
+  await waitFor(async () => await evaluate(`(() => {
+    const z = document.querySelector('#ocrZone');
+    const h = document.querySelector('#ocrStatusHint');
+    return z && !z.classList.contains('hidden') && h && /可用|未启用|未知/.test(h.textContent);
+  })()`), 'OCR 拖放区与状态提示');
+  out.ocrEntry.headerButton = await evaluate(`!!document.querySelector('#ocrBtn')`); // 页头始终有按钮
+  out.ocrEntry.statusHint = await evaluate(`document.querySelector('#ocrStatusHint').textContent.replace(/\\s+/g,' ').slice(0,120)`); // 状态文案
+  out.ocrEntry.available = await evaluate(`/可用/.test(document.querySelector('#ocrStatusHint').textContent)`); // 是否可用
+  await sleep(900);
+  await shot('10-OCR识别入口');
+  const scanFile = path.resolve(__dirname, 'fixtures/scan_resume.pdf'); // 扫描件素材（整页是图片）
+  if (fs.existsSync(scanFile)) {
+    const doc2 = await send('DOM.getDocument');
+    const ocrNode = await send('DOM.querySelector', { nodeId: doc2.root.nodeId, selector: '#ocrFile' });
+    await send('DOM.setFileInputFiles', { files: [scanFile], nodeId: ocrNode.nodeId }); // 直接塞文件，绕过系统对话框
+    await evaluate(`document.querySelector('#ocrFile').dispatchEvent(new Event('change'))`);
+    // OCR 为同步调用，多页时可达 1~2 分钟：等待弹窗或提示出现
+    await waitFor(async () => await evaluate(`!!document.querySelector('.modal') || !!document.querySelector('.toast-wrap .toast')`), 'OCR 结果弹窗或错误提示', 150000);
+    out.ocrEntry.result = await evaluate(`(() => {
+      const modal = document.querySelector('.modal');
+      if (modal) return { modal: true, title: (modal.querySelector('.modal-title') || {}).textContent || '', hasEngineRow: /识别方式/.test(modal.textContent), hasBanner: /视觉模型识别得到/.test(modal.textContent) };
+      const toast = document.querySelector('.toast-wrap .toast');
+      return { modal: false, toast: toast ? toast.textContent.replace(/\\s+/g, ' ').slice(0, 140) : '' };
+    })()`); // 记录弹窗标题/识别方式行，或规则模式下的拒绝原因
+    await sleep(600);
+    await shot('11-OCR识别结果');
+    await evaluate(`(() => { const c = document.querySelector('.modal [data-act="cancel"]'); if (c) c.click(); return true; })()`); // 关闭弹窗，不污染后续步骤
+  } else {
+    out.ocrEntry.result = 'SKIP：fixtures/scan_resume.pdf 缺失';
+  }
+
   // 6) 多简历对比（FR-JOB-03）
   await goto(BASE + '/student/compare.html?job=1&resumeIds=1,2');
   await waitFor(async () => await evaluate(`(() => { const s=document.querySelector('#jobSelect'); return s && !s.disabled && document.querySelectorAll('.pick-box').length >= 2; })()`), '对比页加载岗位与简历');
@@ -226,9 +270,17 @@ async function main() {
   await evaluate(`document.querySelector('#newBtn').click()`); // 打开新建弹窗
   await waitFor(async () => await evaluate(`!!document.querySelector('#edName')`), '配置弹窗打开');
   await evaluate(`(() => {
+    // v2.6 起新建默认是 OpenAI 格式（要求模型 ID）；走查只需验证连通性，切到通用 HTTP + GET + 无请求体
+    const fmt = document.querySelector('#edApiFormat');
+    fmt.value = 'generic';
+    fmt.dispatchEvent(new Event('change'));
     document.querySelector('#edName').value = '走查-站点首页';
     document.querySelector('#edUrl').value = 'http://localhost:8080/index.html';
     document.querySelector('#edGroup').value = '走查';
+    const method = document.querySelector('#edMethod');
+    if (method) method.value = 'GET';
+    const bodyType = document.querySelector('#edBodyType');
+    if (bodyType) { bodyType.value = 'none'; bodyType.dispatchEvent(new Event('change')); }
     return true;
   })()`); // 填一条最简配置：请求本站首页
   await evaluate(`document.querySelector('.modal [data-act="test"]').click()`); // 先测试连通性
@@ -285,33 +337,43 @@ async function main() {
   await sleep(1400);
   await shot('07-管理端质量看板', true); // 整页截图
 
-  // 9) AI 模型设置（FR-ADMIN-03）：清单加载、自定义模式切换、截图
-  //    规则模式（未配置密钥 / 网关不可达）下页面会回落「自定义模型…」，此处按回落分支断言，不算失败
+  // 9) AI 模型设置（FR-ADMIN-03）：v2.7 起模型选择为「按钮 + 下拉列表」选择器（App.picker），不再有原生 select
+  //    规则模式（未配置密钥 / 网关不可达）下徽标为「未启用 / 未配置密钥 / 读取失败」，清单退化为「自定义模型…」一项，此处按回落分支断言，不算失败
   await waitFor(async () => await evaluate(`(() => {
-    const s = document.querySelector('#modelSelect');
     const badge = (document.querySelector('#modelBadge') || {}).textContent || '';
-    return s && !s.disabled && (s.options.length > 5 || /未启用|未配置密钥|读取失败|自定义模型/.test(badge + s.textContent));
-  })()`), '模型清单加载或回落');
+    return document.querySelector('#modelPicker .picker-btn') && /已连接网关|未配置密钥|未启用|读取失败/.test(badge);
+  })()`), '模型设置加载或回落');
   out.adminModel = {
-    options: await evaluate(`document.querySelector('#modelSelect').options.length`), // 下拉选项数
-    selected: await evaluate(`document.querySelector('#modelSelect').value`), // 当前选中值
     badge: await evaluate(`document.querySelector('#modelBadge').textContent.trim()`), // 状态角标
-    hint: await evaluate(`document.querySelector('#modelHint').textContent.replace(/\\s+/g,' ').slice(0,120)`) // 提示文案
+    buttonLabel: await evaluate(`document.querySelector('#modelPicker .picker-btn').textContent.replace(/\\s+/g, ' ').trim()`), // 选择器按钮文案
+    hint: await evaluate(`document.querySelector('#modelHint').textContent.replace(/\\s+/g, ' ').slice(0, 120)`), // 清单说明
+    customVisibleBefore: await evaluate(`!document.querySelector('#customField').classList.contains('hidden')`) // 回落分支下自定义输入框是否已显示
   };
-  const initialState = await evaluate(`document.querySelector('#modelSelect').value`); // 记住初始值，后面还原
-  out.adminModel.customVisible = await evaluate(`(() => {
-    const s = document.querySelector('#modelSelect');
-    s.value = '__custom__';
-    s.dispatchEvent(new Event('change'));
-    return !document.querySelector('#customField').classList.contains('hidden');
-  })()`); // 切到「自定义模型」应显示输入框
+  // 展开下拉（菜单展开时挂在 body 下），统计可选项；再点「自定义模型…」验证输入框联动
+  await evaluate(`document.querySelector('#modelPicker .picker-btn').click()`); // 打开下拉
+  await waitFor(async () => await evaluate(`!!document.querySelector('.picker-menu:not([hidden])')`), '模型下拉展开');
+  out.adminModel.options = await evaluate(`document.querySelectorAll('.picker-menu:not([hidden]) .picker-item').length`); // 下拉项数（含「默认」与「自定义模型…」）
+  out.adminModel.customClickable = await evaluate(`(() => {
+    const item = [...document.querySelectorAll('.picker-menu:not([hidden]) .picker-item')].find((x) => x.textContent.includes('自定义模型'));
+    if (!item) return false;
+    item.click();
+    return true;
+  })()`); // 点选「自定义模型…」
+  out.adminModel.customVisible = await evaluate(`!document.querySelector('#customField').classList.contains('hidden')`); // 应显示自定义 ID 输入框
   out.adminModel.customInputFilled = await evaluate(`document.querySelector('#customModelInput').value`); // 输入框是否已带默认值
-  await evaluate(`(() => {
-    const s = document.querySelector('#modelSelect');
-    s.value = ${JSON.stringify(initialState)};
-    s.dispatchEvent(new Event('change'));
-    s.closest('.card').scrollIntoView({ block: 'center' });
-  })()`); // 还原选择并滚到卡片位置
+  // 还原：若之前选中的是具体模型（AI 模式），重新展开并选回原来的项；回落分支下本来就只有「自定义模型…」，无需还原
+  const initialLabel = out.adminModel.buttonLabel;
+  if (!out.adminModel.customVisibleBefore) {
+    await evaluate(`document.querySelector('#modelPicker .picker-btn').click()`);
+    await waitFor(async () => await evaluate(`!!document.querySelector('.picker-menu:not([hidden])')`), '模型下拉再次展开');
+    await evaluate(`(() => {
+      const items = [...document.querySelectorAll('.picker-menu:not([hidden]) .picker-item')];
+      const hit = items.find((x) => x.textContent.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(initialLabel)}) && !x.classList.contains('is-disabled'));
+      if (hit) hit.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      return true;
+    })()`);
+  }
+  await evaluate(`document.querySelector('#modelPicker').closest('.card').scrollIntoView({ block: 'center' })`);
   await sleep(700);
   await shot('08-AI模型设置');
   for (const p of ['/admin/users.html', '/admin/tasks.html']) {

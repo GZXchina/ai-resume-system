@@ -2,7 +2,7 @@
 
 课程实训项目。Spring Boot 3.5.7 单体应用（后端 + 静态前端同进程）+ 本机 MySQL 5.5.15 + 内网 OpenAI 兼容网关。
 
-- 学生端：简历管理（含**删除 / 批量删除**）、岗位匹配度、AI 分析建议（**可选模型**）、版本对比、敏感信息提醒、模拟面试题、文件导入（PDF/DOCX/DOC/TXT/图片，扫描件 OCR）、**简历导出（Markdown）**、**API 控制台（自定义 API）**
+- 学生端：简历管理（含**删除 / 批量删除**）、岗位匹配度、AI 分析建议（**可选模型**）、版本对比、敏感信息提醒、模拟面试题、文件导入（PDF/DOCX/DOC/TXT/图片，扫描件 OCR）、**独立「OCR 识别」入口（图片 / 扫描件 → 可编辑草稿，v2.8）**、**简历导出（Markdown）**、**API 控制台（自定义 API）**
 - 通用：**修改密码**（修改后其他设备的登录立即失效）
 - 管理端：用户管理、任务监管、质量与反馈看板、AI 模型设置
 - 界面：毛玻璃视觉 + WebGL 动态玻璃花园背景；右下角「玻璃效果」面板可实时调节玻璃不透明度 / 模糊 / 饱和度（v2.5）
@@ -17,12 +17,14 @@ ai-resume-system-repo/
 ├─ ai-key.local.bat.example       AI 密钥配置模板（复制为 .bat 后填入自己的密钥）
 ├─ docs/                          全部交付文档与截图
 │  ├─ 项目启动说明-AI简历优化系统.md    环境要求、导库、启动、验证、FAQ（先看这份）
-│  ├─ 需求分析说明书-AI简历优化系统.md  v0.8 需求基线
-│  ├─ 项目开发文档-AI简历优化系统.md    v2.6 进度 / 架构 / 接口 / 测试
+│  ├─ 需求分析说明书-AI简历优化系统.md  v0.12 需求基线
+│  ├─ 项目开发文档-AI简历优化系统.md    v2.8 进度 / 架构 / 接口 / 测试
 │  ├─ 数据库设计说明-AI简历优化系统.md  v1.4 数据字典（11 表）
 │  ├─ 数据库设计审查报告-AI简历优化系统.md
 │  ├─ 模型评测报告-AI简历优化系统.md
-│  └─ screenshots/                 走查截图 01~09
+│  ├─ 报告源/                      课程设计报告与过程文档的 Markdown 源、插图源与构建脚本
+│  ├─ 提交材料/                    课程设计报告、需求说明书、系统设计说明书、UI 设计稿（Word）
+│  └─ screenshots/                 走查截图 01~11 + ui/ 逐页截图（13 页）
 ├─ ai-resume-system/
 │  ├─ db/          schema.sql、data.sql、6 个迁移脚本（v1.6~v2.6）
 │  └─ server/      Spring Boot 工程
@@ -111,16 +113,16 @@ mvn spring-boot:run \
 
 ```bash
 cd ai-resume-system/server/scripts
-python e2e_test.py          # 接口级 155 项（v2.4 实测；v2.5 未改业务逻辑）
-node browser_check.js       # 页面走查 12 页，截图 01~09 写入 docs/screenshots
+python e2e_test.py          # 接口级：规则模式 156 项 / AI 模式 162 项（v2.8 实测，全部通过）
+node browser_check.js       # 页面走查 13 页，场景截图 01~11 写入 docs/screenshots（自动探测 Edge / Chrome）
+node ui_shots.js            # 逐页截图 13 页（视口 + 整页）写入 docs/screenshots/ui/
 python ai_e2e_test.py       # AI 链路 Mock 9 项
-AI_API_KEY='密钥' python ai_real_test.py   # 真实供应商 7 项（可选）
+AI_API_KEY='密钥' python ai_real_test.py   # 真实供应商 7 项（可选；可加 AI_ENDPOINT / AI_MODEL 环境变量）
 AI_API_KEY='密钥' python model_eval.py     # 模型效果评测（可选）
 
-# v1.9 AI 厂商配置：单元 29 项 + 集成 7 项；v2.0/v2.1 自定义 API：单元 27 项 + 集成 10 项（集成需本机 MySQL）
+# 全量单元 + 集成：13 个测试类 119 项（单元 102 + 集成 17，集成需本机 MySQL）
 cd ..
-mvn test "-Dtest=AiVendorTest,AiKeyCipherTest,AiPropertiesTest,AiSettingsServiceTest,AiVendorConfigIntegrationTest" "-DfailIfNoTests=false"
-mvn test "-Dtest=UserApiConfigServiceTest,UserApiInvokeServiceTest,UserApiConfigIntegrationTest" "-DfailIfNoTests=false"
+mvn test
 ```
 
 ## 环境注意事项

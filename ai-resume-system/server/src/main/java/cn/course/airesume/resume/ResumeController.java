@@ -24,10 +24,20 @@ public class ResumeController {
         this.resumeImportService = resumeImportService; // 保存导入服务
     }
 
-    /** 简历文件导入（FR-RESUME-04）：解析为草稿，不直接入库。 */
+    /**
+     * 简历文件导入（FR-RESUME-04）与 OCR 识别入口（FR-RESUME-05）：解析为草稿，不直接入库。
+     * ocr=true 表示请求来自前端「OCR 识别」入口，图片与 PDF 一律交给多模态模型识别。
+     */
     @PostMapping("/import")
-    public ApiResponse<?> importFile(@RequestParam("file") MultipartFile file) {
-        return ApiResponse.ok(resumeImportService.parse(file)); // 只做解析并返回草稿，用户确认后才调保存接口
+    public ApiResponse<?> importFile(@RequestParam("file") MultipartFile file,
+                                      @RequestParam(value = "ocr", defaultValue = "false") boolean ocr) {
+        return ApiResponse.ok(resumeImportService.parse(file, ocr)); // 只做解析并返回草稿，用户确认后才调保存接口
+    }
+
+    /** OCR 能力状态（FR-RESUME-05）：供前端入口展示「可用 / 未启用」及原因，不含密钥与网关地址。 */
+    @GetMapping("/ocr/status")
+    public ApiResponse<?> ocrStatus() {
+        return ApiResponse.ok(resumeImportService.ocrStatus()); // 只读，登录后即可访问
     }
 
     // 简历列表，支持关键词搜索与分页（size=0 表示不分页）

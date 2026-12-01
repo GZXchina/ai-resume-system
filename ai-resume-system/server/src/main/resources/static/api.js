@@ -183,11 +183,17 @@ window.Api = (() => {
     async listVersions(resumeId) {
       return get('/resumes/' + encodeURIComponent(resumeId) + '/versions');
     },
-    /** 从 PDF/DOCX/TXT 导入简历草稿（FR-RESUME-04），不直接保存 */
-    async importFile(file) {
+    /** 从 PDF/DOCX/TXT 导入简历草稿（FR-RESUME-04），不直接保存
+     *  opts.ocr=true 走「OCR 识别」入口（FR-RESUME-05）：图片与 PDF 一律交给视觉模型识别 */
+    async importFile(file, opts = {}) {
       const form = new FormData(); // multipart 表单
       form.append('file', file);
-      return upload('/resumes/import', form);
+      const query = opts && opts.ocr ? '?ocr=true' : ''; // 入口标识放在查询串，multipart 体不动
+      return upload('/resumes/import' + query, form);
+    },
+    /** OCR 能力状态（FR-RESUME-05）：{ available, enabled, model, maxPages, message }，不含密钥 */
+    async ocrStatus() {
+      return get('/resumes/ocr/status');
     },
     /** 删除简历：单份也走批量接口，减少一个后端端点 */
     async remove(id) {

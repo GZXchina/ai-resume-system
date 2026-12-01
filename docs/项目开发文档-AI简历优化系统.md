@@ -1,9 +1,10 @@
 # AI 简历优化系统 · 项目开发文档
 
-> 版本：v2.7（分析前选择模型 · 统一按钮下拉选择器）　日期：2026-11-22
+> 版本：v2.8（OCR 识别入口）　日期：2026-11-29
 > 说明：本文档实时记录开发进度、任务状态、技术问题与解决方案，与代码实际状态保持一致。
 > 部署与启动：见《项目启动说明-AI简历优化系统.md》（环境要求、导库、启动命令、账号、AI 厂商配置、自定义 API 指引、前端玻璃视觉层、验证命令与 FAQ）。
-> 需求基线：《需求分析说明书-AI简历优化系统.md》v0.8；数据基线：ai-resume-system/db/schema.sql + data.sql + migration-v1.6/v1.7/v1.8/v1.9/v2.0/v2.6/v2.7。
+> 需求基线：《需求分析说明书-AI简历优化系统.md》v0.12；数据基线：ai-resume-system/db/schema.sql + data.sql + migration-v1.6/v1.7/v1.8/v1.9/v2.0/v2.6/v2.7。
+> **v2.8（2026-11-29）**：前端新增独立的 **「OCR 识别」入口**（FR-RESUME-05 / BR-RESUME-07）——工作台页头与快捷操作、我的简历页头与空态均有「OCR 识别」链接（`resume-edit.html?entry=ocr`），简历编辑页新增页头「OCR 识别」按钮、独立文件框（只收 PNG/JPG/PDF）与可拖放的 OCR 拖放区（`#ocrZone`），拖放区展示 OCR 能力状态（可用时显示模型与最多识别页数；未启用时显示原因）。后端：`POST /api/resumes/import` 新增 `ocr=true` 参数——OCR 入口下图片与 PDF **一律交给多模态模型识别**（PDF 不再读文字层，覆盖「文字层乱码」场景），Word/TXT 直接拒绝并指向普通导入；导入返回新增 `ocr` 说明（`requested/available/used/engine/pages/model`）；新增 `GET /api/resumes/ocr/status`（不含密钥与网关地址）；`ResumeOcrService.OcrResult` 增加 `pages`。识别结果弹窗标题改为「OCR 识别结果」，展示识别方式行（引擎标签 + 模型 + 页数）与「以下内容由视觉模型识别得到」横幅。测试：`ResumeImportServiceTest` 新增 4 项（累计 12 项）；Maven 全量 **119/119**（13 个测试类，单元 102 + 集成 17）；e2e **156/156（规则模式）/ 162/162（AI 模式，含 OCR 入口真机识别）**；Mock 9/9、真实 AI 7/7；走查脚本改用 Chrome 自动探测并适配 v2.6 API 格式与 v2.7 模型选择器，新增截图 10/11（OCR 入口与识别结果），0 页面异常。
 > **当前状态：需求范围内功能全部完成（含 v2.0 扩展项）；业务回归 e2e 155/155（v2.4 实测；v2.5 仅改前端视觉层、未重跑业务 e2e）、单元 56/56、集成 17/17；AI 厂商可在管理端切换；学生可把任意 HTTP 接口配成可复用自定义 API，服务端代发并统一处理超时/重试/截断/脱敏，请求头值 AES-256-GCM 加密存储。**
 > **v2.2（2026-11-17）**：按全项目审查结论修复 OCR / 导入链路 8 个缺陷（P51~P58），新增 `ResumeImportServiceTest`、`ResumeOcrServiceTest` 共 16 项单元测试（本机 JDK 17 直编运行 16/16 通过）。上述 e2e / 集成数字为 v2.1 结果，v2.2 新增的 2 项 e2e 用例需在具备 MySQL 与 AI 密钥的环境重跑确认。
 > **v2.3（2026-11-17）**：新增 FR-RESUME-06（简历删除 / 批量删除、Markdown 与纯文本导出）与 FR-USER-03（修改密码，改后吊销其余会话）；新增 `ResumeServiceTest` 9 项、`AuthControllerPasswordTest` 5 项单元测试（与 v2.2 合计 **30 项，本机直跑 30/30 通过**）；e2e 新增 13 项用例（待具备 MySQL 的环境执行确认）。
@@ -704,6 +705,21 @@ CREATE TABLE IF NOT EXISTS sys_config (
 
 **前端组件**：`App.picker(host, { items, value, placeholder, emptyText, note, onChange })`（`static/app.js`）——按钮 + 下拉列表，可选项 ≤1 时按钮显示「默认」、列表补一行禁用的「无其他模型」；点击外部或 Esc 关闭。三处使用方：`student/analysis.html`（发起分析）、`admin/dashboard.html`（AI 模型设置，保留「自定义模型…」项）、`student/api-console.html`（侦测模型后选择）。
 
+### 3.10 OCR 识别入口（v2.8）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | /api/resumes/import?ocr=true | OCR 入口：图片与 PDF 一律交多模态模型识别（PDF 不读文字层）；`docx/doc/txt` 返回 `code:1`「OCR 识别仅支持图片（PNG/JPG）与 PDF 扫描件，Word/文本文件请使用「从文件导入」」 |
+| GET | /api/resumes/ocr/status | `{ available, enabled, model, maxPages, message }`，供入口展示「OCR 可用 / 未启用」及原因；不含密钥与网关地址 |
+
+导入返回新增字段：
+
+```json
+"ocr": { "requested": true, "available": true, "used": true, "engine": "ocr", "pages": 1, "model": "global:deepseek-v4.1-flash" }
+```
+
+`engine` 取值：`ocr`（模型识别）/ `text-layer`（PDF 文字层）/ `docx` / `doc` / `txt`；`used` 表示文字是否来自模型识别；`pages` 为识别页数（图片为 1）。前端 `resume-edit.html` 以此渲染「识别方式」行；`api.js` 新增 `Api.Resume.importFile(file, { ocr })` 与 `Api.Resume.ocrStatus()`。
+
 ## 4. 技术问题与解决方案记录
 
 | # | 问题 | 解决方案 | 状态 |
@@ -1100,3 +1116,4 @@ ai-resume-system/
 | 2026-11-22 | **v2.5**：前端玻璃视觉层——按 `github.com/Johnlzx/glass-garden` 原仓库着色器复刻全屏 WebGL 背景（three.js r180 vendor 静态引入），移除纸色遮罩，像素比上限 1.75；玻璃令牌统一为 `--glass-alpha/.52`、`--glass-blur/9px`、`--glass-sat/148%` 并派生 strong/soft；新增全部 13 页右下角「玻璃效果」调节器（3 滑杆 + 恢复默认 + `localStorage.ars_glass_tuner`）；鼠标跟随光照压暗 55%；WebGL 失败/减少动态场景使用静态花园图；记录 P59~P63，新增 1.1~1.6 架构章节与 3.8 本地接口契约；同步更新启动说明 v1.3（6.6 / 9.5 / Q21~Q25 / 自检）与 README；后端接口、数据库与部署进程无变化 |
 | 2026-11-22 | **v2.6**：学生端「添加自定义 API」按 Trae 自定义模型对话框完善——新增 API 格式（OpenAI / 通用）、完整 URL、模型 ID、模型展示名称、API 密钥、模型系列、上下文窗口输入/输出、工具调用轮数、支持图片输入；`user_api_config` 新增 `extra_json` 持久化并在启动时自动补列（新增 `migration-v2.6-custom-api-model.sql`）；OpenAI 格式固定 POST + JSON 并自动补 `/chat/completions`，API 密钥按系列映射为 Authorization / x-api-key / x-goog-api-key 加密敏感头；`extra_json` 参与列表搜索；新增 8 项单元测试（自定义 API 35/35），页面保存/回显/删除走查通过；同步更新数据库设计说明、启动说明与 README |
 | 2026-11-22 | **v2.7**：新增 FR-ANALYSIS-05「分析前选择模型」，并把模型选择统一为**按钮 + 下拉列表**（`App.picker`）——学生分析页 / 管理端 AI 模型设置 / API 控制台三处共用；清单只有 1 个模型时按钮显示「默认」、列表显示「无其他模型」，0 个模型同样只显示「默认」；`analysis_task` 增加 `model` 列（启动自愈补列 + `migration-v2.7-task-model.sql`），`POST /api/analyses` 支持可选 `model` 并做字符集与长度校验，`AnalysisRunner` 透传给 `AiClient`，结果页回显；新增学生端 `GET /api/ai/models`（仅 id 与展示名）；新增 `AnalysisModelValidationTest` 4 项，非集成测试 98 项中 94 通过（4 项为既有 Mockito 环境问题）；需求说明书升 v0.11、开发文档新增 3.8 节 |
+| 2026-11-29 | **v2.8**：前端新增独立「OCR 识别」入口（工作台 / 我的简历 / 简历编辑页按钮 + 拖放区 + 能力状态提示）；后端 `import?ocr=true` 对图片与 PDF 强制走多模态识别并返回 `ocr` 说明，Word/TXT 在 OCR 入口被拒绝；新增 `GET /api/resumes/ocr/status`；`OcrResult` 增加 `pages`。测试：`ResumeImportServiceTest` +4（12 项），Maven 全量 **119/119**，e2e **156/156（规则）/ 162/162（AI）**，Mock 9/9、真实 AI 7/7；走查改用 Chrome 自动探测、适配 v2.6 API 格式与 v2.7 选择器，新增截图 10/11，0 异常；需求说明书升 v0.12（BR-RESUME-07、AC-RESUME-06） |

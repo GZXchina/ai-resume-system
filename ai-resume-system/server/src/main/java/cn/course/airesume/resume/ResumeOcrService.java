@@ -62,8 +62,8 @@ public class ResumeOcrService {
         this.props = props; // 保存配置对象
     }
 
-    /** 识别结果：正文 + 需要提示给用户的附加说明（页数截断、部分失败、压缩等）。 */
-    public record OcrResult(String text, List<String> notes) {}
+    /** 识别结果：正文 + 需要提示给用户的附加说明（页数截断、部分失败、压缩等）+ 实际识别页数。 */
+    public record OcrResult(String text, List<String> notes, int pages) {}
 
     /** 归一化后的待发送图片。degraded=true 表示因体积超限做过降采样。 */
     private record Prepared(byte[] data, String mime, boolean degraded) {}
@@ -81,6 +81,21 @@ public class ResumeOcrService {
         return "扫描件识别需要视觉模型：请以 ai 配置启动并设置 AI_API_KEY，或上传文字版文件"; // 开关开着但模型不可用
     }
 
+    /** OCR 功能是否被配置关闭（与「模型未配置」区分，供入口提示用）。 */
+    public boolean isEnabled() {
+        return props.isOcrEnabled(); // 只看开关，不看网关是否可用
+    }
+
+    /** 当前 OCR 模型名（展示用，不含密钥与网关地址）。 */
+    public String modelName() {
+        return props.getOcrModel(); // 配置文件中的多模态模型名
+    }
+
+    /** 配置的最多识别页数（已钳制到 1~20，供入口提示用）。 */
+    public int maxPages() {
+        return clamp(props.getOcrMaxPages(), 1, MAX_PAGES_CAP); // 与 recognizePdf 使用同一钳制规则
+    }
+
     /** 图片简历（PNG/JPG）直接识别。mime 必须与文件真实格式一致。 */
     public OcrResult recognizeImage(byte[] imageBytes, String mime) {
         if (!isAvailable()) throw new BizException(unavailableMessage()); // 能力不可用：直接给出可操作提示
@@ -95,7 +110,7 @@ public class ResumeOcrService {
             if (prepared.degraded()) {
                 notes.add("图片分辨率过高，已自动压缩后识别，复杂排版可能不准，请重点核对"); // 压缩过就提醒人工核对
             }
-            return new OcrResult(text, notes); // 返回正文与说明
+            return new OcrResult(text, notes, 1); // 返回正文与说明；单张图片计 1 页
         } catch (BizException e) {
             throw e; // 业务异常原样抛出，保留具体提示
         } catch (Exception e) {
@@ -155,7 +170,7 @@ public class ResumeOcrService {
             if (degraded) {
                 notes.add("部分页面分辨率过高，已自动压缩后识别，复杂排版可能不准，请重点核对"); // 提醒压缩可能影响精度
             }
-            return new OcrResult(sb.toString().trim(), notes); // 去掉首尾空白后返回
+            return new OcrResult(sb.toString().trim(), notes, usePages); // 去掉首尾空白后返回，带上实际识别页数
         } catch (BizException e) {
             throw e; // 业务异常原样抛出
         } catch (Exception e) {
